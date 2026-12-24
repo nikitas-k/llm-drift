@@ -203,7 +203,7 @@ The `monitor` workflow's schedule does nothing until it is switched on. Before d
 
 Scheduled runs commit their records to `data/`. In a public repository anyone can read
 them. They include a model's replies only if its target has `publish_replies: true`, which
-GPT-5.6 does not. [data/README.md](data/README.md) says how the replies may be used.
+the GPT models do not. [data/README.md](data/README.md) says how the replies may be used.
 
 To calibrate the hosted models, start the workflow by hand with a number of `repeats`. This
 costs money and publishes its results, even if `DRIFT_LIVE` is off. Each one can spend at
@@ -222,8 +222,8 @@ other pages are written in [docs/pages](docs/pages). The figure above is a copy 
 website's `baseline.svg`.
 
 The monthly cap in [targets.yaml](targets.yaml) is split between scheduled runs and
-manual runs. Each run reserves its highest possible cost before it starts and records
-the actual cost when it ends. Manual runs on two machines do not see each other's spend.
+manual runs. Each run reserves its highest possible cost before it starts, up to
+`run_cap_usd` for a scheduled run, and records the actual cost when it ends. Manual runs on two machines do not see each other's spend.
 
 ## Open models
 

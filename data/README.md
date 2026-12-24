@@ -8,5 +8,5 @@ wrong. They are not medical or financial advice.
 
 The repository's Apache-2.0 licence covers its code and canaries, not the replies. Each
 provider's terms or model's licence still applies to them. In particular, Anthropic's
-terms do not allow Claude's replies to be used to train competing models. GPT-5.6 replies
+terms do not allow Claude's replies to be used to train competing models. GPT replies
 are not published. See [Provider terms](../docs/provider-terms.md).

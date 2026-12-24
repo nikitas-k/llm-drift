@@ -11,7 +11,7 @@ from .detector import WINDOW_DAYS, comparable, detect, reference_of, verdict, wi
 from .models import Record
 from .pages import PAGES, layout, markdown
 
-COLOURS = ["#2563eb", "#d97706", "#059669", "#db2777", "#7c3aed", "#475569"]
+COLOURS = ["#2563eb", "#d97706", "#059669", "#db2777", "#7c3aed", "#64748b"]
 WIDTH, HEIGHT, LEFT, BOTTOM = 720, 200, 56, 24
 COMPARISON_DAYS = 28
 LEADS = {

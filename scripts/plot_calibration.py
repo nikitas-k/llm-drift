@@ -28,8 +28,9 @@ from llm_drift.detector import (
 from llm_drift.runner import CONFIRM_RUNS
 
 ROOT = Path(__file__).parent.parent
-CANARIES, EVERY_H, DAYS, MONTHS = 14, 6, 30, 1000  # a hosted target
-REFERENCE_N, CURRENT_N = (days * 24 // EVERY_H for days in (REFERENCE_DAYS, WINDOW_DAYS))
+CANARIES, DAYS, MONTHS = 14, 30, 1000  # a hosted target
+SCHEDULES = (6, 24)  # hours between runs
+CHANGES = (1.0, 0.8, 0.7, 0.6)
 DRAWS = 5000
 
 
@@ -42,25 +43,27 @@ def floor_alarm(fail_rate: float) -> float:
     return fail_rate * reruns
 
 
-def null_ratios(values: list[float], canaries: int) -> list[float]:
+def null_ratios(values: list[float], canaries: int, every_h: int) -> list[float]:
     """The detector's ratio with no real change, if every canary varied as much as this one."""
     rng = random.Random(0)
+    old, new = (days * 24 // every_h for days in (REFERENCE_DAYS, WINDOW_DAYS))
     return [
         median(
-            median(rng.choices(values, k=CURRENT_N)) / median(rng.choices(values, k=REFERENCE_N))
+            median(rng.choices(values, k=new)) / median(rng.choices(values, k=old))
             for _ in range(canaries)
         )
         for _ in range(DRAWS)
     ]
 
 
-def length_alarm(values: list[float], change: float) -> float:
+def length_alarm(values: list[float], change: float, every_h: int) -> float:
     """Chance of a length alert within 30 days of daily tests, once lengths change."""
     rng = random.Random(0)
-    days_run = [i * EVERY_H / 24 for i in range(DAYS * 24 // EVERY_H + 1)]
+    days_run = [i * every_h / 24 for i in range(DAYS * 24 // every_h + 1)]
+    reference_n = REFERENCE_DAYS * 24 // every_h
     hits = 0
     for _ in range(MONTHS):
-        reference = [median(rng.choices(values, k=REFERENCE_N)) for _ in range(CANARIES)]
+        reference = [median(rng.choices(values, k=reference_n)) for _ in range(CANARIES)]
         runs = [[v * change for v in rng.choices(values, k=len(days_run))] for _ in reference]
         for day in range(1, DAYS + 1):
             window = [i for i, t in enumerate(days_run) if day - WINDOW_DAYS <= t <= day]
@@ -109,8 +112,9 @@ def main() -> None:
         )
         row[1].legend(fontsize=8)
 
-        one, all_of_them = null_ratios(tokens, 1), null_ratios(tokens, CANARIES)
-        false, caught = length_alarm(tokens, 1.0), length_alarm(tokens, 0.6)
+        slowest = max(SCHEDULES)
+        one, all_of_them = (null_ratios(tokens, n, slowest) for n in (1, CANARIES))
+        alarms = {h: [length_alarm(tokens, c, h) for c in CHANGES] for h in SCHEDULES}
         bins = [i / 20 for i in range(41)]
         row[2].hist(one, bins=bins, color="#d1d5db", label="one canary alone")
         row[2].hist(
@@ -118,16 +122,22 @@ def main() -> None:
         )
         row[2].axvline(OUTPUT_RATIO, color="#dc2626", ls="--", label=f"limit {OUTPUT_RATIO:.0%}")
         row[2].set(
-            title=f"Length ratio with no change\nfalse alarm in {false:.1%} of months",
-            xlabel=f"7-day median / 14-day median, every {EVERY_H} h",
+            title=f"Length ratio with no change\nfalse alarm in {alarms[slowest][0]:.1%} of months",
+            xlabel=f"7-day median / 14-day median, every {slowest} h",
             ylabel="simulated weeks",
         )
         row[2].legend(fontsize=8)
         summary = (
-            f"{rows[0].canary_id}: {passed}/{n} passed ({low:.1%} to {high:.1%}); "
+            f"{rows[0].target} {rows[0].canary_id}: {passed}/{n} passed ({low:.1%} to {high:.1%}); "
             f"tokens median {median(tokens):.0f}, range {min(tokens)} to {max(tokens)}; "
-            f"length alert in 30 days: {false:.1%} with no change, {caught:.1%} after a 40% drop"
+            f"length alert in 30 days"
         )
+        for hours, chances in alarms.items():
+            changes = ", ".join(
+                f"{chance:.1%} at {change:.0%}"
+                for change, chance in zip(CHANGES, chances, strict=True)
+            )
+            summary += f"; every {hours} h: {changes}"
         if rows[0].kind == "floor":
             summary += (
                 f"; floor rule {floor_alarm(1 - passed / n):.2%} per run "

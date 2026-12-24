@@ -2,8 +2,9 @@
 
 ## What runs
 
-- **Hosted models.** Claude Haiku 5.5, Claude Sonnet 5.6 and GPT-5.6 Luna are asked 14
-  questions every six hours, through OpenRouter.
+- **Hosted models.** Five models are asked 14 questions each, through OpenRouter. Claude Haiku
+  5.5 and GPT-5.6 Luna are asked every six hours, and Claude Sonnet 5.6, Claude Opus 5.6 and
+  GPT-6.2 Sol once a day.
 - **Open models.** Six smaller models run every week on GitHub's own machines. They get one
   more question, about instructions hidden in a customer's message.
 - **The control.** One of the six, Qwen3 8B, runs every day. Its weights are pinned, so if its
@@ -57,14 +58,14 @@ nothing to compare with.
 ## What is kept
 
 Every result is [public](../../data/README.md), along with the replies of Claude and the open
-models. For GPT-5.6 only the outcomes and measurements are published.
+models. For the two GPT models only the outcomes and measurements are published.
 [Provider terms](../provider-terms.md) explains why. No real patient, customer or company
 appears anywhere in the tests.
 
 ## What it costs
 
-Spending is capped at US$10 a month. At the prices of the first scheduled run it should come to
-about US$5.23 every 30 days, most of it Claude Sonnet 5.6. The open models run on GitHub's free
+Spending is capped at US$10 a month. Going by the first scheduled runs it should come to about
+US$4.80 every 30 days, half of it Claude Opus 5.6. The open models run on GitHub's free
 machines.
 
 ## About

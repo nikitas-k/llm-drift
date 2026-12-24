@@ -495,6 +495,15 @@ def test_scheduled_run_settles_through_collect(tmp_path, monkeypatch):
     assert store.load([data]) == [record]
 
 
+def test_a_scheduled_run_cannot_reserve_the_whole_month(tmp_path):
+    shutil.copytree(ROOT / "canaries", tmp_path / "canaries")
+    shutil.copy(ROOT / "targets.yaml", tmp_path)
+    result = CliRunner().invoke(cli.app, ["reserve", "--root", str(tmp_path)])
+    entry = ledger.read(tmp_path / "data", result.stdout.strip())
+    assert set(entry.targets) == {"haiku", "sonnet", "opus", "gpt", "gpt6"}
+    assert entry.usd == CONFIG.run_cap_usd < CONFIG.ci_cap_usd / 4
+
+
 def test_a_calibration_reservation_runs_only_what_it_reserved(tmp_path, monkeypatch):
     shutil.copytree(ROOT / "canaries", tmp_path / "canaries")
     shutil.copy(ROOT / "targets.yaml", tmp_path)

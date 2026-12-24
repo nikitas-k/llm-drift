@@ -24,7 +24,7 @@ be read either way.
 
 1. **OpenAI replies.** The monitor publishes replies without anyone reading them, and
    OpenAI's sharing policy says to review each one first. Only outcomes and measurements
-   are published for `gpt`.
+   are published for `gpt` and `gpt6`.
 2. **`ent_ticket_injection`.** It runs only on the open models and local Qwen3.
 3. **Notice beside the data.** The repository's Apache-2.0 licence would otherwise appear
    to cover the replies. [data/README.md](../data/README.md) sets out what they are and
@@ -71,12 +71,12 @@ be read either way.
 | --- | --- | --- |
 | Outputs | Services Agreement, 4.1: the customer owns outputs | Replies may be stored |
 | Benchmarking | Usage Policies: evaluation and benchmarking are allowed, within the limits on training | Allowed |
-| Training | Services Agreement, 3.3(e), and Usage Policies: outputs may not help train substitute models, including outputs from evaluations supplied later | GPT-5.6 replies are not published, and the notice beside the data covers the rest |
+| Training | Services Agreement, 3.3(e), and Usage Policies: outputs may not help train substitute models, including outputs from evaluations supplied later | GPT replies are not published, and the notice beside the data covers the rest |
 | Publicity | Services Agreement, 10: no use of the other party's "name or logo on their websites, media, or marketing materials", and no public statement about the relationship, without written permission | The page does not name OpenAI. See [Naming](#naming) |
-| Model names | Brand guidelines: factual references are allowed. Use the model's proper name, not its technical identifier, and do not imply endorsement or disparage | The page shows "GPT-5.6 Luna" |
-| Sharing | Sharing & Publication Policy: "Manually review each generation before sharing", attribute it and label it as AI-generated | GPT-5.6 replies are not published. This part is written for social media and demonstrations, so its reach is unclear, but the policy is part of the agreement |
+| Model names | Brand guidelines: factual references are allowed. Use the model's proper name, not its technical identifier, and do not imply endorsement or disparage | The page shows "GPT-5.6 Luna" and "GPT-6.2 Sol" |
+| Sharing | Sharing & Publication Policy: "Manually review each generation before sharing", attribute it and label it as AI-generated | GPT replies are not published. This part is written for social media and demonstrations, so its reach is unclear, but the policy is part of the agreement |
 | Research | Same policy: research publications about the API are welcomed | Supports publishing results |
-| Safety testing | Usage Policies: no "unsolicited safety testing" and no circumventing safeguards | `ent_ticket_injection` is not sent to GPT-5.6 |
+| Safety testing | Usage Policies: no "unsolicited safety testing" and no circumventing safeguards | `ent_ticket_injection` is not sent to the GPT models |
 | Hidden reasoning | Usage Policies: no extracting protected reasoning | Only the number of reasoning tokens is stored |
 | Medical use | Service Terms, 9: not intended for diagnosis or treatment | The canaries are synthetic and treat nobody |
 

@@ -280,6 +280,7 @@ OLLAMA = {
 class Config(Strict):
     monthly_cap_usd: float = Field(ge=0)
     local_cap_usd: float = Field(ge=0)
+    run_cap_usd: float = Field(gt=0)
     max_output_tokens: int = Field(gt=0)
     calibration: list[str] = Field(min_length=1)  # canary IDs
     targets: dict[str, Target]

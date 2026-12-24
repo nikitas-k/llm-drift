@@ -18,11 +18,11 @@ from llm_drift.models import Record
 START = datetime(2027, 1, 1, tzinfo=UTC)
 # Hosted models get seven of the eight borderline canaries.
 CANARIES, DAYS, DROP_DAY, BASE = 7, 56, 35, 0.75
-SCHEDULES = {"30-hourly target": 30, "6-hourly target": 6}
+SCHEDULES = {"daily target": 24, "6-hourly target": 6}
 
 
 def simulate(every_h: int, after: float, seed: int, days: int = DAYS) -> list[list[bool]]:
-    """Results for each day. A target run every 30 hours has none on one day in five."""
+    """Results for each day."""
     rng = random.Random(seed)
     results: list[list[bool]] = [[] for _ in range(days)]
     for hour in range(0, days * 24, every_h):

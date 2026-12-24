@@ -8,7 +8,7 @@ local models on a schedule, and reports when behaviour or performance changes.
 | Item | Value |
 | --- | --- |
 | Monthly API spend cap | US$10, including OpenRouter's card fee |
-| Models | Claude Haiku, Claude Sonnet, GPT-5.6, Qwen3 (local), and six open models |
+| Models | Claude Haiku, Sonnet and Opus, GPT-5.6, GPT-6.2, Qwen3 (local), and six open models |
 | Open models | Run only on GitHub runners, never pulled to a local machine |
 | Scheduled paid runs | Off until `DRIFT_LIVE` is set |
 | Test data | Synthetic only. No patient, registry or other real health data |
@@ -22,13 +22,17 @@ and [OpenAI](https://developers.openai.com/api/docs/pricing).
 | Target | Model ID | API | Input | Output | Cadence |
 | --- | --- | --- | ---: | ---: | --- |
 | `haiku` | `anthropic/claude-haiku-5.5` | OpenRouter, Messages format | 0.10 | 0.50 | every 6 h |
-| `sonnet` | `anthropic/claude-sonnet-5.6` | OpenRouter, Messages format | 2.00 | 10.00 | every 6 h |
+| `sonnet` | `anthropic/claude-sonnet-5.6` | OpenRouter, Messages format | 2.00 | 10.00 | daily |
+| `opus` | `anthropic/claude-opus-5.6` | OpenRouter, Messages format | 4.00 | 20.00 | daily |
 | `gpt` | `openai/gpt-5.6-luna` | OpenRouter, Responses format | 0.20 | 1.20 | every 6 h |
+| `gpt6` | `openai/gpt-6.2-sol` | OpenRouter, Responses format | 2.00 | 10.00 | daily |
 | `qwen` | `qwen3:latest` | Ollama `/v1/chat/completions` | 0 | 0 | on demand |
 
-The Haiku price applies to prompts up to 100,000 tokens. Runs are at four times of day, so
-results do not all come from the same hour. `qwen` runs on a local machine for development
-and calibration, and is not part of the schedule.
+The Haiku price applies to prompts up to 100,000 tokens, and the `gpt6` price up to 272,000.
+The 6-hourly targets run at four times of day, so their results do not all come from the same
+hour. The daily targets usually run at the same time each day, so they can miss a change that
+happens at other hours. `qwen` runs on a local machine for development and calibration, and is
+not part of the schedule.
 
 Hosted models are called through [OpenRouter](https://openrouter.ai). Several companies
 serve the same model there, so every call:
@@ -279,13 +283,12 @@ Simulated chance of an alert from the borderline rule, testing once a day, from 
 | True pass rate now | 75% (no change) | 65% | 55% | 45% |
 | --- | ---: | ---: | ---: | ---: |
 | Period | 30 days | 14 days | 14 days | 14 days |
-| 30-hourly target | 8% | 24% | 69% | 95% |
+| Daily target | 9% | 29% | 74% | 98% |
 | 6-hourly target | 8% | 83% | 100% | 100% |
 
 The first column is the false-alarm rate. Repeated daily testing raises it well
-above the 1% of a single test. With three scheduled targets, expect a false alarm
-from this rule about once every four months. All hosted targets are 6-hourly. The other row
-shows what a slower schedule would miss.
+above the 1% of a single test. With five hosted targets and the control, expect a false
+alarm from this rule about once every two months.
 
 Except for the floor rule, no alert is possible until a target has 14 days of reference
 data. The 70% limit has been checked against the variation measured in section 6.1. The 2x
@@ -347,31 +350,32 @@ close to the 30% limit could go either way.
 
 ## 7. Budget
 
-Estimated cost per 30 days for the 14 canaries that hosted models get. Tokens are per canary, with all turns of a
-tool chain together, and 600 input tokens are assumed:
+Estimated cost per 30 days for the 14 canaries that hosted models get. Tokens are per canary,
+with all turns of a tool chain together, and 600 input tokens are assumed:
 
-| Schedule | 150 output tokens | 250 | 800 |
+| Output tokens | 150 | 250 | 800 |
 | --- | ---: | ---: | ---: |
-| All hosted targets every 6 h | $5.27 | $7.23 | $18.04 |
-| Haiku every 6 h, Sonnet and GPT-5.6 daily | $1.49 | $2.04 | $5.09 |
+| Cost | $5.27 | $7.23 | $18.04 |
 
-The first schedule is the default. OpenRouter adds 5.5% to card payments, and at least
+OpenRouter adds 5.5% to card payments, and at least
 $0.80, so a $9.20 top-up costs $10. That $9.20 is split into $8.20 for scheduled runs and
 $1 for manual runs, because a scheduled run cannot see spend on a local machine. The
 schedule fits its share if replies average under about 300 tokens.
 
-The first scheduled run, on 24 December 2026, averaged 251 output tokens per canary for
-Haiku, 178 for Sonnet and 110 for GPT-5.6, and cost $0.044. At that rate the schedule costs
-about $5.23 per 30 days, of which Sonnet is $4.65. Reruns after a floor failure are extra. A
-run whose results are lost counts at its whole reservation, which is up to $2.02. If the
-share runs out, scheduled runs stop until the next month.
+The first two scheduled runs, on 24 December 2026, averaged 258 output tokens per canary for
+Haiku, 186 for Sonnet and 114 for GPT-5.6. If Opus writes as much as Sonnet, and GPT-6.2 as
+much as GPT-5.6, the schedule costs about $4.80 per 30 days, of which Opus is $2.39. Reruns
+after a floor failure are extra. If the share runs out, scheduled runs stop until the next
+month.
 
 These controls enforce the cap:
 
 1. Paid targets are skipped unless `--allow-paid` is given.
 2. Before any paid call, a run reserves its worst-case cost in a ledger, or whatever is
    left of its share if that is less. In the scheduled workflow the reservation is
-   pushed first. If the results are then lost, the whole reservation still counts.
+   pushed first. If the results are then lost, the whole reservation still counts, so a
+   scheduled run reserves at most $2 (`run_cap_usd`). Otherwise one lost run of all five
+   targets would count as $7.21.
 3. Each call is counted at its worst case until its actual cost is known, and the run
    stops before a call that could exceed the reservation. A call that ends without usage
    data, or with impossible values, stays at its worst case. If OpenRouter reports a
@@ -388,10 +392,10 @@ These controls enforce the cap:
   committed. They contain only answers to synthetic prompts. Prompts are not stored,
   since the canary and seed reproduce them. The terms that apply are in
   [Provider terms](provider-terms.md).
-- Replies are published only for targets with `publish_replies: true`. GPT-5.6 does not
-  have it, so its replies are removed before a scheduled run saves anything, and
-  `drift collect` rejects any that remain. Without them, its results cannot be rescored
-  when a check changes, and its baseline starts again.
+- Replies are published only for targets with `publish_replies: true`. The GPT targets do not
+  have it, so their replies are removed before a scheduled run saves anything, and
+  `drift collect` rejects any that remain. Without them, their results cannot be rescored
+  when a check changes, and their baselines start again.
 - Only a request ID is kept from response headers, and only in `local/`. Only a short
   code is kept from an error, because the message can name the account or organisation.
 - The OpenRouter key is only sent to `https://openrouter.ai/api/v1`. A target can point to

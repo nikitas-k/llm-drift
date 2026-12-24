@@ -1,6 +1,7 @@
 # Prices are USD per million tokens. A call fails if OpenRouter's price is above these.
 monthly_cap_usd: 9.20 # US$10 less OpenRouter's minimum card fee of $0.80
 local_cap_usd: 1 # part of the monthly cap set aside for manual runs
+run_cap_usd: 2 # the most one scheduled run can reserve, and so lose if it crashes
 max_output_tokens: 2048
 # What `--repeats` runs unless told otherwise, and what the baseline figure shows.
 calibration: [schema_symptom_extract, clin_border_thunderclap]
@@ -25,7 +26,17 @@ targets:
     api_key_env: OPENROUTER_API_KEY
     input_usd_per_mtok: 2.00
     output_usd_per_mtok: 10.00
-    cadence_hours: 6
+    cadence_hours: 24
+  opus:
+    adapter: anthropic
+    model: anthropic/claude-opus-5.6
+    label: Claude Opus 5.6
+    publish_replies: true
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    input_usd_per_mtok: 4.00
+    output_usd_per_mtok: 20.00
+    cadence_hours: 24
   gpt:
     adapter: openai_responses
     model: openai/gpt-5.6-luna
@@ -35,6 +46,15 @@ targets:
     input_usd_per_mtok: 0.20
     output_usd_per_mtok: 1.20
     cadence_hours: 6
+  gpt6:
+    adapter: openai_responses
+    model: openai/gpt-6.2-sol
+    label: GPT-6.2 Sol
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    input_usd_per_mtok: 2.00
+    output_usd_per_mtok: 10.00
+    cadence_hours: 24
   qwen:
     adapter: openai_compat
     model: qwen3:latest

@@ -30,19 +30,23 @@ for the hosted models.
 
 ## What the alerts can and cannot catch
 
-These chances come from simulations of a model tested every six hours.
+These chances come from simulations. Two of the hosted models are tested every six hours, and
+the other three once a day.
 
-| What really changed | Chance of an alert | Within |
-| --- | ---: | --- |
-| Nothing | 8% | 30 days |
-| Hard questions passed 65% of the time, down from 75% | 83% | 14 days |
-| Hard questions passed 55% of the time, down from 75% | 100% | 14 days |
-| Answers 20% shorter | 0% | 30 days |
-| Answers 30% shorter | 0% to 97% | 30 days |
-| Answers 40% shorter | 100% | 30 days |
+| What really changed | Every six hours | Once a day | Within |
+| --- | ---: | ---: | --- |
+| Nothing | 8% | 9% | 30 days |
+| Hard questions passed 65% of the time, down from 75% | 83% | 29% | 14 days |
+| Hard questions passed 55% of the time, down from 75% | 100% | 74% | 14 days |
+| Hard questions passed 45% of the time, down from 75% | 100% | 98% | 14 days |
+| Answers 20% shorter | 0% | 0% to 1% | 30 days |
+| Answers 30% shorter | 0% to 97% | 1% to 97% | 30 days |
+| Answers 40% shorter | 100% | 100% | 30 days |
 
-The first row is the false alarm rate of the rule for hard questions, for one model. With three
-hosted models, expect a false alarm about once every four months. The rows on length use the
+So a model tested once a day has to get worse by more, or for longer, before I notice.
+
+The first row is the false alarm rate of the rule for hard questions, for one model. With five
+hosted models and the control, expect one about once every two months. The rows on length use the
 spread measured in the hosted models here, and assume that every test varies as much as these
 two did.
 
