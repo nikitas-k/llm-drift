@@ -1,9 +1,11 @@
 """Plot calibration records and what they imply for the alert limits. Needs matplotlib.
 
-Reads local/records and writes local/plots/calibration.png. Uses no model and no network.
+Reads local/, or the directories given (such as data data/open), and writes
+local/plots/calibration.png. Uses no model and no network.
 """
 
 import random
+import sys
 from collections import defaultdict
 from math import comb
 from pathlib import Path
@@ -72,11 +74,11 @@ def length_alarm(values: list[float], change: float) -> float:
 
 def main() -> None:
     series = defaultdict(list)
-    for r in store.load([ROOT / "local"]):
+    for r in store.load([Path(p) for p in sys.argv[1:]] or [ROOT / "local"]):
         if r.purpose == "calibration":
             series[r.baseline_key].append(r)
     if not series:
-        raise SystemExit("no calibration records in local/")
+        raise SystemExit("no calibration records found")
     figure, axes = plt.subplots(len(series), 3, figsize=(15, 4 * len(series)), squeeze=False)
     for row, rows in zip(axes, series.values(), strict=True):
         scored = [r.status == "pass" for r in rows if r.status in ("pass", "fail")]

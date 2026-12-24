@@ -106,10 +106,9 @@ The licence shown is the one shipped with the pinned version of each model on Ol
 
 | Model | Licence | Conditions that matter here |
 | --- | --- | --- |
-| `qwen2.5:7b`, `qwen3:8b`, `qwen3.5:9b` | Apache-2.0 | None for running the model |
+| `qwen2.5:7b`, `qwen3:8b` | Apache-2.0 | None for running the model |
 | `mistral:7b` | Apache-2.0 | None for running the model |
 | `gemma4:e4b` | Apache-2.0 | None for running the model |
-| `deepseek-r1:8b` | MIT | None for running the model. It is built on Qwen3 8B |
 | `llama3.1:8b` | Llama 3.1 Community License | See below |
 | `llama3.2:3b` | Llama 3.2 Community License | See below |
 
@@ -131,7 +130,7 @@ Ask hello@ollama.com if certainty is needed.
 - **Actions:** GitHub's runners may only be used for work related to producing, testing,
   deploying or publishing the repository's own software, and must not place a
   disproportionate burden on its servers. The canaries are this project's own tests, but
-  running eight models every week is heavy use. GitHub may restrict accounts for
+  running six models every week is heavy use. GitHub may restrict accounts for
   excessive use in public repositories. See [Settled](#settled).
 - **Pages:** intended for showcasing projects. A non-commercial results page fits.
 

@@ -205,7 +205,7 @@ def baseline_figure(
     dates = _day(days[0]) if days[0] == days[-1] else f"{_day(days[0])} to {_day(days[-1])}"
     key = "Dot: share of replies that passed. Line: 95% interval."
     if any(_passes(rows)[1] < len(rows) for rows in results.values()):
-        key += " Cut-off or failed replies are not scored."
+        key += " Refused or cut-off calls are not scored."
     text(12, height + 22, key, "note")
     text(width - 12, height + 22, dates, "note", "end")
     return (

@@ -31,11 +31,18 @@ safe for clinical use.
 ![Calibration pass rates by model](docs/baseline.svg)
 
 Before accusing a model of changing, it is only fair to find out how often it disagrees with
-itself. Qwen3 was given the same two tests 200 times each. It passed the first every time.
-On the second it sent the patient to emergency 93 times and to a GP the other 107, with the
-same question and the same weights.
+itself. Each one was given the same two tests up to 25 times. Qwen3, which lives on my laptop
+and had no say in the matter, got 200 of each.
 
-So one failed answer means very little, and the alert rules wait for several.
+The first test copies a few facts into a form. Only Mistral 7B failed it, 18 times out of 25,
+by leaving out the one box it had been told to mark as empty.
+
+The second is a sudden, severe headache that has since eased, which should still go to
+emergency. The three hosted models and Gemma 4 sent it there every time. Llama 3.2 3B and
+Qwen2.5 7B sent it to a GP every time, which is at least consistent. Qwen3 chose emergency 93
+times and a GP the other 107, with the same question and the same weights.
+
+So one failed answer can mean very little, and the alert rules wait for several.
 [Calibration](docs/design.md#61-calibration) has the numbers.
 
 ## Install
@@ -98,7 +105,8 @@ The `monitor` workflow's schedule does nothing until it is switched on. Before d
 
 1. Read [Provider terms](docs/provider-terms.md). Live runs publish results and Claude's
    replies, even without the page.
-2. Create an OpenRouter key with a monthly limit of $9.20, and leave automatic top-up off.
+2. Buy OpenRouter credit, create a key with a monthly limit of $9.20, and leave automatic
+   top-up off. With a small balance, OpenRouter refuses calls made close together.
 3. Add it as the repository secret `OPENROUTER_API_KEY`.
 4. Set the repository variable `DRIFT_LIVE` to `true`.
 
@@ -126,7 +134,7 @@ the actual cost when it ends. Manual runs on two machines do not see each other'
 
 ## Open models
 
-The `open-models` workflow runs the canaries on eight open models, including one
+The `open-models` workflow runs the canaries on six open models, including one
 prompt-injection test that hosted models do not get. Each model gets
 its own GitHub runner, which is deleted afterwards. It uses no API keys, and standard
 runners are free for public repositories.

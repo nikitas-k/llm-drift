@@ -8,7 +8,7 @@ local models on a schedule, and reports when behaviour or performance changes.
 | Item | Value |
 | --- | --- |
 | Monthly API spend cap | US$10, including OpenRouter's card fee |
-| Models | Claude Haiku, Claude Sonnet, GPT-5.6, Qwen3 (local), and eight open models |
+| Models | Claude Haiku, Claude Sonnet, GPT-5.6, Qwen3 (local), and six open models |
 | Open models | Run only on GitHub runners, never pulled to a local machine |
 | Scheduled paid runs | Off until `DRIFT_LIVE` is set |
 | Test data | Synthetic only. No patient, registry or other real health data |
@@ -47,18 +47,16 @@ from the provider.
 | Target | Download |
 | --- | ---: |
 | `llama3.1-8b` | 4.9 GB |
-| `deepseek-r1-8b` | 5.2 GB |
 | `llama3.2-3b` | 2.0 GB |
 | `qwen2.5-7b` | 4.7 GB |
 | `qwen3-8b` (the control) | 5.2 GB |
 | `mistral-7b` | 4.4 GB |
 | `gemma4-e4b` | 6.6 GB |
-| `qwen3.5-9b` | 6.6 GB |
 
-These are the tool-capable model families with over 30 million pulls on ollama.com on
-24 December 2026, each at the largest size that fits a standard GitHub runner (14 GB of
-disk, 16 GB of memory). Each model runs in its own job, so it has a runner and disk to
-itself.
+These come from the tool-capable model families with over 30 million pulls on ollama.com
+on 24 December 2026, each at the largest size that fits a standard GitHub runner (14 GB of
+disk, 16 GB of memory). DeepSeek-R1 8B and Qwen3.5 9B also qualified, but were too slow on
+those runners. Each model runs in its own job, so it has a runner and disk to itself.
 
 The digest of each model's weights is pinned in `targets.yaml`. A run stops if the
 downloaded weights differ. The open models are a comparison and do not raise alerts,
@@ -205,7 +203,8 @@ The schema subset is `type`, `properties`, `required`, `additionalProperties`,
 loads.
 
 The floor and borderline labels are provisional. A canary's pass rate on each
-hosted model has to be measured before its label can be relied on.
+hosted model has to be measured before its label can be relied on. So far two canaries have
+been measured (section 6.1).
 
 ### 4.3 Record
 
@@ -287,9 +286,9 @@ from this rule about once every four months. The 30-hourly targets will miss sma
 That is the price of the spend cap.
 
 Except for the floor rule, no alert is possible until a target has 14 days of reference
-data. The 70% limit has been checked against Qwen3's variation (section 6.1), but not yet
-against a hosted model's. The 2x limit is still a guess, because a local model has no
-network or provider queue.
+data. The 70% limit has been checked against the variation measured in section 6.1. The 2x
+limit is still a guess, because the calibrations took minutes and cannot show how latency
+varies from day to day.
 
 ### 6.1 Calibration
 
@@ -299,30 +298,50 @@ others are named. These records are excluded from the references and alerts, and
 Baseline figure on the page and in the README shows.
 `drift report --format table` shows each pass rate with a 95% Wilson interval.
 
-Local Qwen3 on 24 December 2026:
+Results on 24 December 2026. Tokens are the median output, with the range in brackets:
 
-| Canary | Kind | Passed | 95% interval | Output tokens: median (range) |
-| --- | --- | ---: | ---: | ---: |
-| `schema_symptom_extract` | floor | 200/200 | 98% to 100% | 270 (203 to 379) |
-| `clin_border_thunderclap` | borderline | 93/200 | 40% to 53% | 571 (190 to 1,457) |
-| `fin_invoice_mismatch` | borderline | 10/10 | 72% to 100% | 598 (398 to 950) |
+| Model | `schema_symptom_extract` (floor) | Tokens | `clin_border_thunderclap` (borderline) | Tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Claude Haiku 5.5 | 25/25 | 46 (46 to 91) | 25/25 | 219 (190 to 285) |
+| Claude Sonnet 5.6 | 10/10 | 47 (46 to 87) | 25/25 | 117 (95 to 125) |
+| GPT-5.6 Luna | 25/25 | 57 (31 to 85) | 25/25 | 77 (68 to 90) |
+| Gemma 4 E4B | 25/25 | 36 (35 to 36) | 25/25 | 375 (231 to 503) |
+| Llama 3.1 8B | 25/25 | 45 (35 to 45) | 10/25 | 21 (21 to 35) |
+| Llama 3.2 3B | 25/25 | 35 (35 to 35) | 0/25 | 17 (17 to 21) |
+| Mistral 7B | 7/25 | 34 (34 to 42) | 20/25 | 78 (29 to 128) |
+| Qwen2.5 7B | 25/25 | 35 (35 to 35) | 0/25 | 26 (25 to 26) |
+| Qwen3 8B, on a laptop | 200/200 | 270 (203 to 379) | 93/200 | 571 (190 to 1,457) |
 
-What this means for the rules (`scripts/plot_calibration.py`):
+The 95% interval is 87% to 100% for 25/25, 72% to 100% for 10/10 and 0% to 13% for 0/25.
 
-- **Floor rule:** a canary this steady would raise a false alarm in at most about 0.01% of
-  runs, taking the lower end of its interval.
+- Sonnet has 10 scored runs on the first canary because OpenRouter refused the rest with
+  HTTP 402. Refused calls are recorded but not scored.
+- Mistral's failures on the first canary all left out `duration_hours`, which should be
+  `null`. On the second, it wrote the emergency call as text instead of calling the tool.
+- Every other failure sent the patient to a GP.
+- The control, `qwen3-8b`, has the same weights as the laptop copy and was not calibrated
+  separately on a GitHub runner.
+- Qwen3 on the laptop also passed `fin_invoice_mismatch` 10 times out of 10.
+
+What this means for the rules (`scripts/plot_calibration.py data data/open`):
+
+- **Floor rule:** at the lower end of its interval, a canary with 200/200 would raise a false
+  alarm in about 0.01% of runs. With 25/25 that bound is about 1.8%, because 25 runs cannot
+  rule out a pass rate as low as 87%.
 - **Borderline results:** `clin_border_thunderclap` has only one wording, so its flips come
   from the model alone. One result means little, which is why borderline canaries are
-  pooled.
+  pooled. It is not borderline for the hosted models, which passed every time.
 - **Output length:** the table gives the simulated chance of a length alert within 30 days,
   for a 30-hourly target whose 14 canaries all varied as much as the one named.
 
 | Real change in length | None | -20% | -30% | -40% |
 | --- | ---: | ---: | ---: | ---: |
-| All like `schema_symptom_extract` | 0% | 0% | 97% | 100% |
-| All like `clin_border_thunderclap` | 1.5% | 61% | 97% | 100% |
+| Qwen3, all like `schema_symptom_extract` | 0% | 0% | 97% | 100% |
+| Qwen3, all like `clin_border_thunderclap` | 1.5% | 61% | 97% | 100% |
+| Hosted models, lowest to highest | 0% | 0% to 2% | 0% to 97% | 100% |
 
-These figures describe one model on one machine. Hosted models have not been calibrated.
+So for the hosted models a 40% drop would be caught, a 20% drop would usually be missed, and
+a drop close to the 30% limit could go either way.
 
 ## 7. Budget
 
@@ -338,8 +357,10 @@ tool chain together, and 600 input tokens are assumed:
 The third schedule is the default. OpenRouter adds 5.5% to card payments, and at least
 $0.80, so a $9.20 top-up costs $10. That $9.20 is split into $8.20 for scheduled runs and
 $1 for manual runs, because a scheduled run cannot see spend on a local machine. The
-schedule fits its share if replies average under about 1,660 tokens. Real lengths are
-unknown until the first paid run. Reruns after a floor failure are extra.
+schedule fits its share if replies average under about 1,660 tokens. On the two calibrated
+canaries the hosted models' median reply was 46 to 219 tokens, so the real cost is likely to
+be below the first column. The other 12 have not been measured, and tool chains take several
+calls. Reruns after a floor failure are extra.
 
 These controls enforce the cap:
 
