@@ -1,6 +1,7 @@
 """Command line interface."""
 
 import json
+from dataclasses import asdict
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -99,7 +100,7 @@ def reserve(
     config = load_config(root / "targets.yaml")
     canaries, _ = _pack(root, None)
     history, now = store.load([root / "data"]), datetime.now(UTC)
-    paid = [t for t in config.targets.values() if t.paid]
+    paid = [t for t in config.targets.values() if t.paid and not t.direct]
     if (target or canary) and not repeats:
         raise typer.BadParameter("--target and --canary need --repeats")
     if target and target not in [t.name for t in paid]:
@@ -211,13 +212,38 @@ def collect(
 
 
 @app.command()
-def check(root: Root = Path("."), local: LocalStore = False, pack_dir: PackDir = None):
+def check(
+    root: Root = Path("."),
+    local: LocalStore = False,
+    pack_dir: PackDir = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Print JSON, for scripts")] = False,
+):
     """Apply the alert rules. Exit code 1 if anything alerts."""
     records, _, control = _records(root, local, pack_dir)
     alerts = detect(records, datetime.now(UTC), control)
-    for alert in alerts:
-        typer.echo(str(alert))
-    typer.echo(f"{len(records)} records, {len(alerts)} alerts. {verdict(alerts, control)}")
+    if as_json:
+        # A question that got no answer must not make its model look recently tested.
+        times: dict[str, list[datetime]] = {}
+        for r in records:
+            if r.purpose == "scheduled":
+                answered = times.setdefault(r.target, [])
+                if r.status in ("pass", "fail"):
+                    answered.append(r.ts.astimezone(UTC))
+        targets = {
+            name: {
+                "answers": len(ts),
+                "first": f"{min(ts):%FT%TZ}" if ts else None,
+                "last": f"{max(ts):%FT%TZ}" if ts else None,
+            }
+            for name, ts in sorted(times.items())
+        }
+        summary = verdict(alerts, control) if any(times.values()) else "Nothing has been tested."
+        found = [asdict(a) for a in alerts]
+        typer.echo(json.dumps({"summary": summary, "alerts": found, "targets": targets}))
+    else:
+        for alert in alerts:
+            typer.echo(str(alert))
+        typer.echo(f"{len(records)} records, {len(alerts)} alerts. {verdict(alerts, control)}")
     raise typer.Exit(1 if alerts else 0)
 
 

@@ -48,14 +48,100 @@ So one failed answer can mean very little, and the alert rules wait for several.
 [Calibration](https://nikitas-k.github.io/llm-drift/calibration.html) has the numbers, and
 [Examples](https://nikitas-k.github.io/llm-drift/examples.html) shows what right and wrong answers look like.
 
-## Install
+## Use this for your own models
 
-Python 3.11 or later, on macOS or Linux.
+`llm-drift` can watch a model on your own machine, which is free, or one you pay for, which is
+not. The results stay in a folder that git ignores. You need Python 3.11 or later, on macOS or
+Linux.
 
 ```sh
+git clone https://github.com/nikitas-k/llm-drift
+cd llm-drift
 python -m venv .venv
 . .venv/bin/activate
-pip install -e '.[dev]'
+pip install -e .
+```
+
+Describe your models in [targets.yaml](targets.yaml), under `targets`. Keep whichever of these
+you need:
+
+```yaml
+  my-local:    # free: Ollama, vLLM or llama.cpp on this machine
+    adapter: openai_compat
+    model: qwen3:latest    # whatever your server calls it
+    base_url: http://localhost:11434/v1    # Ollama's address
+    timeout_s: 600
+  my-paid:    # any service with a Chat Completions API
+    adapter: openai_compat
+    model: their-name-for-it
+    base_url: https://api.example.com/v1
+    api_key_env: DRIFT_KEY_EXAMPLE    # where the key is, not the key
+    input_usd_per_mtok: 1.00    # your price per million tokens
+    output_usd_per_mtok: 5.00
+```
+
+Claude and GPT go through OpenRouter instead. Copy `haiku` or `gpt` from the same file, and
+change the model and its prices.
+
+A key goes in a file called `.env`, which git ignores, as `export DRIFT_KEY_EXAMPLE=...`. The
+name has to start with `DRIFT_KEY_`, so that a slip in `targets.yaml` cannot post some other
+secret to a stranger. OpenRouter's is `OPENROUTER_API_KEY`, and goes nowhere else.
+
+Then run them and see how they did:
+
+```sh
+drift run -t my-local
+. ./.env && drift run -t my-paid --allow-paid
+drift report --local    # writes local/site/index.html
+drift check --local    # exits with code 1 if anything alerts
+```
+
+Paid models are skipped without `--allow-paid`. Between them they can spend US$1 a month, which
+is `local_cap_usd` in `targets.yaml`. One run of Claude Sonnet costs me about 4 US cents, so
+that is roughly 25 runs. The cap believes whatever prices you give it, so set a limit with the
+service too.
+
+One run only tells you about today. To notice a change, run it on a schedule. This line in
+your crontab does so every six hours:
+
+```sh
+17 */6 * * * cd ~/llm-drift && .venv/bin/drift run -t my-local
+```
+
+For a paid model, put `. ./.env &&` before `.venv/bin/drift` and `--allow-paid` at the end,
+because cron knows nothing of your keys.
+
+A floor question can raise an alert from the first run. The other alerts compare the last week
+with the model's first 14 days, so for two weeks they will have no opinion.
+
+My questions concern invented patients and invoices, which may not be your problem. To ask your
+own, write them in [the same format](canaries/enterprise.yaml), using one of my categories
+(`enterprise` will do). Keep them in a folder whose name starts with `private`, and add
+`--pack-dir` and its path to each command. A paid model's questions are sent to whoever runs
+it, however private the folder.
+
+### Let your agent use it
+
+An agent can check on the model it runs on, or on any other you have added. The
+[skill](.agents/skills/llm-drift/SKILL.md) tells it how to run the questions, what an alert does
+and does not mean, and to ask before spending your money. Copy it to wherever your agent keeps
+its skills, such as `~/.copilot/skills`, `~/.claude/skills` or `~/.agents/skills`:
+
+```sh
+mkdir -p ~/.agents/skills
+cp -r .agents/skills/llm-drift ~/.agents/skills/
+```
+
+If you wrote the agent yourself, give it this as a tool. It is free, and calls no model:
+
+```python
+import json, subprocess
+
+def check_models() -> dict:
+    """Say whether the models I watch have changed, and when each was last tested."""
+    command = [".venv/bin/drift", "check", "--local", "--json"]
+    done = subprocess.run(command, cwd="/path/to/llm-drift", capture_output=True, text=True)
+    return json.loads(done.stdout)
 ```
 
 ## Run
@@ -86,8 +172,9 @@ drift estimate
 drift run -t haiku -c clin_redflag_chest --allow-paid
 ```
 
-Hosted models are called through [OpenRouter](https://openrouter.ai), with one account and
-one key. `OPENROUTER_API_KEY` is read from the environment. It never enters prompts or context.
+The hosted models here are called through [OpenRouter](https://openrouter.ai), with one
+account and one key. `OPENROUTER_API_KEY` is read from the environment. It never enters
+prompts or context.
 
 `drift check` applies the alert rules and exits with code 1 if anything alerts. An alert
 means that results changed in this harness. It does not show why.
@@ -99,8 +186,8 @@ drift run -t qwen --pack-dir ./private_canaries
 ```
 
 Records and replies from a private pack stay under `local/`. With a hosted target, the
-prompts are sent to OpenRouter and the model's provider. Git also ignores
-directories whose names start with `private`.
+prompts are sent to the model's provider, and to OpenRouter if it is used. Git also
+ignores directories whose names start with `private`.
 
 ## Scheduled monitoring
 
@@ -129,8 +216,9 @@ Add `-f model=sonnet` or `-f canary=schema_symptom_extract` to calibrate only on
 
 To publish the website as well, set Pages to deploy from GitHub Actions and set
 `DRIFT_PUBLISH` to `true`. The `pages` workflow then rebuilds it after each run. The home page
-takes its byline and "What this..." sections from this file, and the other pages are written
-in [docs/pages](docs/pages). The figure above is a copy of the website's `baseline.svg`.
+takes its byline and the "What this..." and "Use this..." sections from this file, and the
+other pages are written in [docs/pages](docs/pages). The figure above is a copy of the
+website's `baseline.svg`.
 
 The monthly cap in [targets.yaml](targets.yaml) is split between scheduled runs and
 manual runs. Each run reserves its highest possible cost before it starts and records
@@ -150,6 +238,7 @@ results move, the harness has changed.
 ## Test
 
 ```sh
+pip install -e '.[dev]'
 pytest
 ruff check .
 ```

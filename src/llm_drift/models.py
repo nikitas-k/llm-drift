@@ -212,9 +212,12 @@ class Canary(Strict):
 RUN_ID = r"^\d{8}T\d{6}Z?-[0-9a-f]{6}$"
 MAX_REPLY = 100_000  # characters; far above four turns at the output cap
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
-# The only address a key is ever sent to, and the only key that is read.
+# The only address this key is ever sent to.
 PAID_BASE_URL = "https://openrouter.ai/api/v1"
 PAID_KEY = "OPENROUTER_API_KEY"
+# Any other service gets a key from a variable named for the purpose, so that editing
+# targets.yaml cannot send it some other secret.
+OWN_KEY = r"DRIFT_KEY_[A-Z0-9_]+"
 
 
 class Target(Strict):
@@ -235,6 +238,11 @@ class Target(Strict):
     def paid(self) -> bool:
         return urlsplit(self.base_url).hostname not in LOCAL_HOSTS
 
+    @property
+    def direct(self) -> bool:
+        """Whether this is a paid service called with its own key, not through OpenRouter."""
+        return self.paid and self.adapter == "openai_compat"
+
     @model_validator(mode="after")
     def _safe_endpoint(self):
         if not self.paid:
@@ -244,10 +252,18 @@ class Target(Strict):
             if self.api_key_env:
                 raise ValueError(f"{self.name}: local targets take no API key")
             return self
-        if (self.base_url, self.api_key_env) != (PAID_BASE_URL, PAID_KEY):
+        if self.direct:
+            url = urlsplit(self.base_url)
+            if url.scheme != "https" or not url.hostname:
+                raise ValueError(f"{self.name}: a key is only sent over https")
+            if f".{url.hostname}".endswith(".openrouter.ai"):
+                raise ValueError(f"{self.name}: OpenRouter needs an adapter that pins the provider")
+            if not re.fullmatch(OWN_KEY, self.api_key_env or ""):
+                raise ValueError(f"{self.name}: the key variable's name must start with DRIFT_KEY_")
+            if self.cadence_hours:
+                raise ValueError(f"{self.name}: the monitor workflow only calls OpenRouter")
+        elif (self.base_url, self.api_key_env) != (PAID_BASE_URL, PAID_KEY):
             raise ValueError(f"{self.name}: endpoint and key variable are not allowed")
-        if self.adapter == "openai_compat":
-            raise ValueError(f"{self.name}: paid targets need an adapter that pins the provider")
         if not (self.input_usd_per_mtok and self.output_usd_per_mtok):
             raise ValueError(f"{self.name}: paid targets need prices for the budget guard")
         return self

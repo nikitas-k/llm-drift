@@ -299,12 +299,15 @@ def table(records: list[Record]) -> str:
     return "\n".join(lines)
 
 
-def introduction(readme: str) -> tuple[str, str]:
-    """The README's byline and its "What this..." sections, as HTML."""
+def from_readme(readme: str) -> tuple[str, str, str]:
+    """The README's byline, "What this..." sections and "Use this..." section, as HTML."""
     top, *sections = re.split(r"^(?=## )", readme, flags=re.M)
     byline = re.sub(r"^# .*\n", "", top)
-    about = "\n".join(s for s in sections if s.startswith("## What this"))
-    return markdown(byline), markdown(about)
+    about, use = (
+        "\n".join(s for s in sections if s.startswith(f"## {start} this"))
+        for start in ("What", "Use")
+    )
+    return markdown(byline), markdown(about), markdown(use)
 
 
 def build(
@@ -321,7 +324,7 @@ def build(
 
     `control` is drawn dashed: its weights are pinned, so if it moves the harness changed.
     `labels` gives the name shown for a target's model. The page opens with the byline and
-    "What this..." sections of `readme`, and links to the other `pages`.
+    "What this..." sections of `readme`, links to the other `pages`, and ends with "Use this...".
     """
     now = now or datetime.now(UTC)
     targets = sorted({r.target for r in records if r.purpose == "scheduled"})
@@ -360,7 +363,7 @@ def build(
             ),
         ]
     )
-    byline, about = introduction(readme) if readme else ("", "")
+    byline, about, use = from_readme(readme) if readme else ("", "", "")
     if pages:
         links = "".join(f'<li><a href="{p}.html">{PAGES[p]}</a>: {LEADS[p]}</li>' for p in pages)
         about += f"<h2>Where to look</h2><ul>{links}</ul>"
@@ -390,7 +393,8 @@ cover only these prompts on the dates shown. They do not predict results on othe
 future. Hosted models are called through OpenRouter, so their timings include its network.</p>
 <p>Generated {now:%Y-%m-%d %H:%M} UTC.</p>
 {about}
-{monitoring}"""
+{monitoring}
+{use}"""
     out.mkdir(parents=True, exist_ok=True)
     path = out / "index.html"
     path.write_text(layout("llm-drift", body, pages or []))

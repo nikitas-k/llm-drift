@@ -72,14 +72,13 @@ def anthropic_reply(
 def run(tmp_path, handler, monkeypatch, config=CONFIG, canaries=(CHEST,), target="sonnet", **kw):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     client = httpx.Client(transport=httpx.MockTransport(handler))
-    kw.setdefault("allow_paid", True)
+    kw = {"allow_paid": True, "log": lambda _: None} | kw
     return runner.run(
         config,
         [config.targets[target]],
         list(canaries),
         root=tmp_path,
         client=client,
-        log=lambda _: None,
         **kw,
     )
 
@@ -128,6 +127,70 @@ def test_the_key_only_goes_to_openrouter_with_prices_and_a_pinned_provider(chang
     data = CONFIG.targets["sonnet"].model_dump() | change
     with pytest.raises(ValidationError):
         Target.model_validate(data)
+
+
+DIRECT = {
+    "name": "theirs",
+    "adapter": "openai_compat",
+    "model": "m",
+    "base_url": "https://api.example.com/v1",
+    "api_key_env": "DRIFT_KEY_EXAMPLE",
+    "input_usd_per_mtok": 1,
+    "output_usd_per_mtok": 5,
+}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"api_key_env": "OPENROUTER_API_KEY"},
+        {"api_key_env": "GITHUB_TOKEN"},
+        {"api_key_env": "MY_DRIFT_KEY_X"},
+        {"api_key_env": None},
+        {"base_url": "http://api.example.com/v1"},
+        {"base_url": "https://openrouter.ai/api/v1"},
+        {"base_url": "https://eu.openrouter.ai/api/v1"},
+        {"output_usd_per_mtok": 0},
+        {"cadence_hours": 6},
+    ],
+)
+def test_other_services_get_only_a_key_meant_for_them(change):
+    assert Target.model_validate(DIRECT).direct
+    with pytest.raises(ValidationError):
+        Target.model_validate(DIRECT | change)
+
+
+@pytest.mark.parametrize(
+    ("usage", "output_tokens", "usd"),
+    [
+        ({"prompt_tokens": 100, "completion_tokens": 20}, 20, 0.0002),
+        ({"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 420}, 320, 0.0017),
+        ({"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}, None, None),
+        (None, None, None),
+    ],
+)
+def test_a_direct_service_is_sent_its_own_key_and_charged_for_reasoning(
+    tmp_path, monkeypatch, usage, output_tokens, usd
+):
+    monkeypatch.setenv("DRIFT_KEY_EXAMPLE", "own-key")
+    config = CONFIG.model_copy(update={"targets": {"theirs": Target.model_validate(DIRECT)}})
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        call = {"name": "route_emergency", "arguments": '{"red_flags": ["x"]}'}
+        return sse(
+            {"choices": [{"delta": {"tool_calls": [{"id": "a", "function": call}]}}]},
+            {"choices": [{"delta": {}, "finish_reason": "tool_calls"}], "usage": usage},
+        )
+
+    [record] = run(tmp_path, handler, monkeypatch, config, target="theirs")
+    assert str(seen[0].url) == "https://api.example.com/v1/chat/completions"
+    assert seen[0].headers["authorization"] == "Bearer own-key"
+    assert "test-key" not in str(seen[0].headers) + seen[0].content.decode()
+    assert (record.status, record.output_tokens) == ("pass", output_tokens)
+    worst = runner.call_worst_case(config.targets["theirs"], 0, config.max_output_tokens)
+    assert record.cost_usd == pytest.approx(usd) if usd else record.cost_usd > worst
 
 
 def test_paid_targets_need_the_flag(tmp_path, monkeypatch):
@@ -509,7 +572,10 @@ def test_replies_are_published_only_for_targets_that_allow_it(tmp_path, monkeypa
 def test_open_only_canaries_never_reach_a_hosted_model(tmp_path, monkeypatch):
     canary = CHEST.model_copy(update={"open_only": True})
     assert canary.content_hash == CHEST.content_hash  # the flag does not restart a baseline
-    assert run(tmp_path, lambda r: pytest.fail("sent"), monkeypatch, canaries=[canary]) == []
+    said = []
+    options = {"canaries": [canary], "log": said.append}
+    assert run(tmp_path, lambda r: pytest.fail("sent"), monkeypatch, **options) == []
+    assert said == ["skip sonnet: these canaries are never sent to a hosted model"]
     assert runner.allowed(CONFIG.targets["qwen"], [canary]) == [canary]
     assert runner.run_worst_case([CONFIG.targets["sonnet"]], [canary], 100) == 0
 
@@ -876,9 +942,21 @@ def test_the_page_opens_with_the_readme_byline_and_what_this_is(tmp_path):
     assert byline < first < second
     assert page.count("<li><strong>") == 6 and "**" not in page
     assert 'href="https://github.com/nikitas-k/llm-drift/blob/main/docs/design.md"' in page
-    assert "pip install" not in page
+    assert "<h2>Run</h2>" not in page and "<h2>Test</h2>" not in page
     odd = report.build([], tmp_path, now=NOW, readme="# x\n\nBy <me>\n").read_text()
     assert "By &lt;me&gt;" in odd
+
+
+def test_the_page_ends_with_how_to_use_it_and_the_example_target_loads(tmp_path):
+    readme = (ROOT / "README.md").read_text()
+    page = report.build(history(6), tmp_path, now=NOW, readme=readme).read_text()
+    assert page.rindex("</svg>") < page.index("<h2>Use this for your own models</h2>")
+
+    [example] = re.findall(r"```yaml\n(.*?)```", readme, flags=re.S)
+    targets = (ROOT / "targets.yaml").read_text().replace("\ntargets:\n", f"\ntargets:\n{example}")
+    (tmp_path / "targets.yaml").write_text(targets)
+    targets = load_config(tmp_path / "targets.yaml").targets
+    assert not targets["my-local"].paid and targets["my-paid"].direct
 
 
 def test_the_site_has_every_page_and_no_dead_links(tmp_path):
@@ -923,6 +1001,28 @@ def test_the_page_claims_no_anomalies_only_when_something_is_watched(tmp_path):
     assert "No anomalies" in watched and "<li>" not in watched
 
 
+def test_check_prints_json_that_says_when_nothing_was_tested(tmp_path, monkeypatch):
+    shutil.copy(ROOT / "targets.yaml", tmp_path)
+    command = ["check", "--local", "--json", "--root", str(tmp_path)]
+    command += ["--pack-dir", str(ROOT / "canaries")]
+    run(tmp_path, lambda r: httpx.Response(500), monkeypatch)
+    result = CliRunner().invoke(cli.app, command)
+    assert (result.exit_code, json.loads(result.stdout)) == (
+        0,
+        {
+            "summary": "Nothing has been tested.",
+            "alerts": [],
+            "targets": {"sonnet": {"answers": 0, "first": None, "last": None}},
+        },
+    )
+
+    run(tmp_path, lambda r: anthropic_reply("route_routine_gp", "{}"), monkeypatch)
+    result = CliRunner().invoke(cli.app, command)
+    found = json.loads(result.stdout)
+    assert result.exit_code == 1 and found["targets"]["sonnet"]["answers"] == 1
+    assert [(a["target"], a["rule"]) for a in found["alerts"]] == [("sonnet", "floor")]
+
+
 def test_table_shows_the_interval_for_the_latest_series():
     records = history(6) + [r.model_copy(update={"model_requested": "old"}) for r in history(0)]
     records = [
@@ -938,7 +1038,7 @@ def test_table_shows_the_interval_for_the_latest_series():
     ("version", "files", "expected"),
     [
         (checks.CHECK_VERSION, ["checks.py", "schema.py"], {1: "c3a16af04dea"}),
-        (base.ADAPTER_VERSION, ["adapters/*.py"], {1: "c2888107fee7"}),
+        (base.ADAPTER_VERSION, ["adapters/*.py"], {1: "de27ecfb4059"}),
     ],
 )
 def test_versions_are_raised_when_the_code_changes(version, files, expected):

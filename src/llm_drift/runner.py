@@ -221,6 +221,8 @@ def run(
             log(f"skip {target.name}: paid target, pass --allow-paid")
         elif target.paid and not os.environ.get(target.api_key_env):
             log(f"skip {target.name}: {target.api_key_env} is not set")
+        elif not allowed(target, canaries):
+            log(f"skip {target.name}: these canaries are never sent to a hosted model")
         else:
             keys[target.name] = os.environ[target.api_key_env] if target.paid else None
     targets = [t for t in targets if t.name in keys]

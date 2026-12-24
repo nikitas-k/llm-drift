@@ -1,4 +1,4 @@
-"""Chat Completions, as served locally by Ollama, vLLM and llama.cpp."""
+"""Chat Completions, as served locally by Ollama, vLLM and llama.cpp, and by paid services."""
 
 import json
 
@@ -22,7 +22,8 @@ class OpenAICompat(Adapter):
         }
         if canary.tools:
             body["tools"] = [{"type": "function", "function": t.model_dump()} for t in canary.tools]
-        return "/chat/completions", {}, body
+        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+        return "/chat/completions", headers, body
 
     def consume(self, events, done, mark_first_token):
         calls: dict[int, dict] = {}
@@ -31,12 +32,16 @@ class OpenAICompat(Adapter):
             if event is None:
                 continue
             if "error" in event:
-                raise ProviderError("error", "stream_error")
+                raise ProviderError("error", "stream_error", billable=True)
             done.model_served = event.get("model") or done.model_served
             done.system_fingerprint = event.get("system_fingerprint") or done.system_fingerprint
             if usage := event.get("usage"):
                 done.input_tokens = usage.get("prompt_tokens")
                 done.output_tokens = usage.get("completion_tokens")
+                if self.target.paid and done.input_tokens and done.output_tokens is not None:
+                    # Some services bill for reasoning but only count it in the total.
+                    rest = (usage.get("total_tokens") or 0) - done.input_tokens
+                    done.output_tokens = max(done.output_tokens, rest)
                 details = usage.get("prompt_tokens_details") or {}
                 done.cached_tokens = details.get("cached_tokens")
             for choice in event.get("choices", []):
@@ -58,6 +63,8 @@ class OpenAICompat(Adapter):
                     finished = True
         for _, c in sorted(calls.items()):
             done.tool_calls.append(ToolCall(c["id"], c["name"], parse_arguments(c["arguments"])))
+        if self.target.paid and not (done.input_tokens and done.output_tokens):
+            done.input_tokens = done.output_tokens = None  # Unknown, so charged at worst case.
         done.truncated = done.stop_reason == "length"
         done.refused = done.stop_reason == "content_filter"
         return finished

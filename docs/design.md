@@ -394,8 +394,10 @@ These controls enforce the cap:
   when a check changes, and its baseline starts again.
 - Only a request ID is kept from response headers, and only in `local/`. Only a short
   code is kept from an error, because the message can name the account or organisation.
-- The API key is only sent to `https://openrouter.ai/api/v1`. A target that points
-  anywhere else is rejected when the configuration loads.
+- The OpenRouter key is only sent to `https://openrouter.ai/api/v1`. A target can point to
+  another paid service, but only over HTTPS and with a key from a variable whose name starts
+  with `DRIFT_KEY_`, so an edit to `targets.yaml` cannot send any other secret. The workflows
+  never call these targets. Anything else is rejected when the configuration loads.
 - A private pack (`--pack-dir`) always writes under `local/`, never `data/`. Its replies
   are stored there too.
 - `drift collect` accepts only results from the current public canaries, checks every file
