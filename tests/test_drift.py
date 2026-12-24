@@ -837,6 +837,20 @@ def test_the_baseline_figure_shows_only_calibrations(tmp_path):
     assert (tmp_path / "baseline.svg").read_text() == figure
 
 
+def test_the_page_opens_with_the_readme_byline_and_what_this_is(tmp_path):
+    readme = (ROOT / "README.md").read_text()
+    page = report.build([], tmp_path, now=NOW, readme=readme).read_text()
+    byline, first, second = (
+        page.index(s) for s in ("By Nikitas Koussis", "<h2>What this is</h2>", "<h2>What this isn")
+    )
+    assert byline < first < second
+    assert page.count("<li><b>") == 6 and "**" not in page
+    assert 'href="https://github.com/nikitas-k/llm-drift/blob/main/docs/design.md"' in page
+    assert "pip install" not in page
+    odd = report.build([], tmp_path, now=NOW, readme="# x\n\nBy <me>\n").read_text()
+    assert "By &lt;me&gt;" in odd
+
+
 def test_the_page_claims_no_anomalies_only_when_something_is_watched(tmp_path):
     open_only = report.build([], tmp_path, comparison=history(6), now=NOW).read_text()
     assert "have not started" in open_only and "136/168" in open_only

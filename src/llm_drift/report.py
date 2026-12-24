@@ -1,14 +1,17 @@
 """A static page with inline SVG charts."""
 
+import re
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from html import escape
 from pathlib import Path
 from statistics import median, quantiles
+from urllib.parse import urljoin
 
 from .detector import comparable, detect, reference_of, verdict, wilson
 from .models import Record
 
+SOURCE = "https://github.com/nikitas-k/llm-drift/blob/main/"
 COLOURS = ["#2563eb", "#d97706", "#059669", "#db2777", "#7c3aed", "#475569"]
 WIDTH, HEIGHT, LEFT, BOTTOM = 720, 200, 56, 24
 COMPARISON_DAYS = 28
@@ -240,6 +243,36 @@ def table(records: list[Record]) -> str:
     return "\n".join(lines)
 
 
+def _markdown(text: str) -> str:
+    """HTML for the headings, paragraphs, bullets, bold, code and links the README uses."""
+    html = []
+    for block in re.split(r"\n\s*\n", text.strip()):
+        block = escape(block)
+        block = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", block, flags=re.S)
+        block = re.sub(r"`(.+?)`", r"<code>\1</code>", block)
+        block = re.sub(
+            r"\[([^\]]+)\]\(([^)\s]+)\)",
+            lambda m: f'<a href="{urljoin(SOURCE, m[2])}">{m[1]}</a>',
+            block,
+        )
+        if block.startswith("## "):
+            html.append(f"<h2>{block[3:]}</h2>")
+        elif block.startswith("- "):
+            items = re.split(r"^- ", block, flags=re.M)[1:]
+            html.append("<ul>" + "".join(f"<li>{i.strip()}</li>" for i in items) + "</ul>")
+        else:
+            html.append(f"<p>{block}</p>")
+    return "\n".join(html)
+
+
+def introduction(readme: str) -> tuple[str, str]:
+    """The README's byline and its "What this..." sections, as HTML."""
+    top, *sections = re.split(r"^(?=## )", readme, flags=re.M)
+    byline = re.sub(r"^# .*\n", "", top)
+    about = "\n".join(s for s in sections if s.startswith("## What this"))
+    return _markdown(byline), _markdown(about)
+
+
 def build(
     records: list[Record],
     out: Path,
@@ -248,12 +281,14 @@ def build(
     now: datetime | None = None,
     labels: dict[str, str | None] | None = None,
     figure: str | None = None,
+    readme: str = "",
 ) -> Path:
     """Charts and alerts cover `records`; the table also includes `comparison`.
 
     `control` is drawn dashed: its weights are pinned, so if it moves the harness changed.
     `labels` gives the name shown for a target's model. `figure` is the baseline figure, which
-    is also saved as baseline.svg.
+    is also saved as baseline.svg. The page opens with the byline and "What this..." sections
+    of `readme`.
     """
     now = now or datetime.now(UTC)
     targets = sorted({r.target for r in records if r.purpose == "scheduled"})
@@ -301,6 +336,7 @@ def build(
             ),
         ]
     )
+    byline, about = introduction(readme) if readme else ("", "")
     baseline = ""
     if figure:
         baseline = """<h2>Baseline</h2>
@@ -335,10 +371,12 @@ td,th{{border-bottom:1px solid #8884;padding:4px 8px;text-align:left}}
 :root{{color-scheme:light dark}}
 </style></head><body>
 <h1>llm-drift</h1>
-<p>Synthetic canaries. Generated {now:%Y-%m-%d %H:%M} UTC.</p>
-<p>An independent project, not affiliated with or endorsed by any model provider. Results cover
-only these prompts on the dates shown. They do not predict results on other prompts or in
+{byline}
+<p>llm-drift is independent, and is not affiliated with or endorsed by any model provider. Results
+cover only these prompts on the dates shown. They do not predict results on other prompts or in
 future. Hosted models are called through OpenRouter, so their timings include its network.</p>
+<p>Generated {now:%Y-%m-%d %H:%M} UTC.</p>
+{about}
 {baseline}
 {monitoring}
 </body></html>

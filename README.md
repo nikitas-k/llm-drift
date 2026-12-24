@@ -1,5 +1,7 @@
 # llm-drift
 
+By Nikitas Koussis. This is a personal project, unaffiliated with any institution.
+
 ## What this is
 
 A model behind an API can change without anyone mentioning it. `llm-drift` puts the same
@@ -126,7 +128,8 @@ Add `-f model=sonnet` or `-f canary=schema_symptom_extract` to calibrate only on
 
 To publish the page as well, set Pages to deploy from GitHub Actions and set
 `DRIFT_PUBLISH` to `true`. The `pages` workflow then rebuilds it after each run. The figure
-above is a copy of the page's `baseline.svg`.
+above is a copy of the page's `baseline.svg`, and the page takes its byline and "What this..."
+sections from this file.
 
 The monthly cap in [targets.yaml](targets.yaml) is split between scheduled runs and
 manual runs. Each run reserves its highest possible cost before it starts and records

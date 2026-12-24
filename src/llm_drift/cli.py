@@ -236,6 +236,7 @@ def report(
         return
     destination = out or root / ("local/site" if local else "site")
     config = load_config(root / "targets.yaml")
+    readme = root / "README.md"
     hosted, own = {}, {}
     for t in (config.targets | config.open_models).values():
         (hosted if t.paid else own)[t.name] = t.label or t.name
@@ -248,6 +249,7 @@ def report(
         figure=report_module.baseline_figure(
             records + comparison, config.calibration, {"Hosted": hosted, "Open models": own}
         ),
+        readme=readme.read_text() if readme.exists() else "",
     )
     typer.echo(f"wrote {path}")
 
