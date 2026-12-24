@@ -1,1 +1,1 @@
-{"id":"20261224T080841Z-ae764f","targets":["haiku","sonnet","gpt"],"canaries":["clin_border_thunderclap","schema_symptom_extract"],"repeats":24,"usd":1.0,"settled":false}
+{"id":"20261224T080841Z-ae764f","targets":["haiku","sonnet","gpt"],"canaries":["clin_border_thunderclap","schema_symptom_extract"],"repeats":24,"usd":0.037586200000000014,"settled":true}
