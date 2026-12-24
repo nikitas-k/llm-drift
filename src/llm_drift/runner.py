@@ -3,6 +3,7 @@
 import json
 import os
 import platform
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -17,9 +18,16 @@ from .models import Canary, Config, Record, Target, storable
 
 CONFIRM_RUNS = 5
 MAX_TURNS = 4
+# OpenRouter's limits on this account. They clear with time and say nothing about the model.
+ACCOUNT_LIMITS = {"http_402", "payment_required", "http_429", "rate_limit_exceeded"}
+LIMIT_WAITS_S = (60, 120)
 
 
 class BudgetExceeded(Exception):
+    pass
+
+
+class AccountLimited(Exception):
     pass
 
 
@@ -241,7 +249,7 @@ def run(
             session = client if target.paid or not own_client else httpx.Client(trust_env=False)
             adapter = ADAPTERS[target.adapter](target, session, keys[target.name])
 
-            def once(canary, purpose, seed=run_seed, adapter=adapter, target=target):
+            def measure(canary, purpose, seed, adapter=adapter, target=target):
                 measured = attempt(adapter, canary.render(seed), budget, config.max_output_tokens)
                 if out:
                     measured.pop("request_id", None)
@@ -269,6 +277,17 @@ def run(
                 log(f"{target.name:16} {canary.id:34} {record.status:12} {record.failures or ''}")
                 return record
 
+            def once(canary, purpose, seed=run_seed, measure=measure, target=target):
+                """Refused calls keep their own records, so waiting hides nothing."""
+                for wait in (*LIMIT_WAITS_S, None):
+                    record = measure(canary, purpose, seed)
+                    if not (target.paid and ACCOUNT_LIMITS & set(record.failures)):
+                        return record
+                    if wait:
+                        log(f"account limit, waiting {wait} s")
+                        time.sleep(wait)
+                raise AccountLimited(record.failures[0])
+
             # Pinned weights are a comparison, not an alert, so they need no confirmation.
             confirm_runs = 0 if target.digest else CONFIRM_RUNS
             try:
@@ -285,6 +304,8 @@ def run(
                             once(canary, "confirm")
             except BudgetExceeded as e:
                 log(f"budget stop at {target.name}: {e}")
+            except AccountLimited as e:
+                log(f"stopped {target.name}: still refused after waiting ({e})")
             finally:
                 if session is not client:
                     session.close()

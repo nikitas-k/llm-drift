@@ -250,7 +250,11 @@ records are never rewritten.
   apply.
 - Output is capped at 2,048 tokens per call, including reasoning.
 - Responses are streamed so that time to first token can be measured.
-- No automatic retries. A retry would hide rate limits and errors.
+- Errors are not retried, because a retry would hide them. The exception is a call that
+  OpenRouter refuses because of a limit on this account (HTTP 402 or 429). The refusal is
+  recorded, then the call is repeated after 60 seconds and again after 120. A third
+  refusal stops that model for the run. OpenRouter limits how fast new accounts can call
+  some models, and how much spend a small balance can have unsettled at once.
 
 ## 6. Alert rules
 

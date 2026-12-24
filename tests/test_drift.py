@@ -186,9 +186,35 @@ def test_an_outage_is_not_a_failure_and_its_message_is_dropped(
         error = {"message": "organisation org-secret", "error_type": kind}
         return httpx.Response(http, json={"error": error})
 
+    monkeypatch.setattr(runner, "LIMIT_WAITS_S", ())
     [record] = run(tmp_path, handler, monkeypatch)
     assert (record.status, record.failures, record.cost_usd) == (status, [code], 0)
     assert "org-secret" not in record.model_dump_json()
+
+
+@pytest.mark.parametrize(
+    ("refusals", "statuses"),
+    [
+        (1, ["error", "pass", "pass"]),
+        (99, ["error", "error", "error"]),
+    ],
+)
+def test_an_account_limit_is_recorded_and_waited_out_or_stops_the_target(
+    tmp_path, monkeypatch, refusals, statuses
+):
+    waits, sent = [], []
+    monkeypatch.setattr(runner.time, "sleep", waits.append)
+
+    def handler(request):
+        sent.append(request)
+        if len(sent) <= refusals:
+            return httpx.Response(402, json={"error": {"error_type": "payment_required"}})
+        return anthropic_reply()
+
+    records = run(tmp_path, handler, monkeypatch, repeats=2)
+    assert [r.status for r in records] == statuses
+    assert waits == [60, 120][:refusals]
+    assert len(sent) == 3
 
 
 @pytest.mark.parametrize(
@@ -417,6 +443,9 @@ def test_a_calibration_reservation_runs_only_what_it_reserved(tmp_path, monkeypa
 
     [large] = drift("reserve", "--repeats", "10000")
     assert ledger.read(data, large).usd == CONFIG.local_cap_usd
+    [one] = drift("reserve", "--repeats", "3", "-t", "gpt", "-c", "schema_symptom_extract")
+    entry = ledger.read(data, one)
+    assert (entry.targets, entry.canaries) == (["gpt"], ["schema_symptom_extract"])
     [reserved] = drift("reserve", "--repeats", "3")
 
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")

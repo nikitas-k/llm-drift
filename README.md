@@ -114,6 +114,8 @@ most the manual share of the cap:
 gh workflow run monitor.yml -f repeats=25
 ```
 
+Add `-f model=sonnet` or `-f canary=schema_symptom_extract` to calibrate only one.
+
 To publish the page as well, set Pages to deploy from GitHub Actions and set
 `DRIFT_PUBLISH` to `true`. The `pages` workflow then rebuilds it after each run. The figure
 above is a copy of the page's `baseline.svg`.

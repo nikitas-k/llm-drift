@@ -89,8 +89,10 @@ def estimate(
 @app.command()
 def reserve(
     repeats: Annotated[
-        int | None, typer.Option(min=1, help="Calibrate every paid target this many times")
+        int | None, typer.Option(min=1, help="Calibrate the paid targets this many times")
     ] = None,
+    target: Annotated[str, typer.Option("--target", "-t", help="Calibrate only this one")] = "",
+    canary: Annotated[str, typer.Option("--canary", "-c", help="Calibrate only this one")] = "",
     root: Root = Path("."),
 ):
     """Reserve spend for the paid targets that are due and print the reservation ID."""
@@ -98,11 +100,17 @@ def reserve(
     canaries, _ = _pack(root, None)
     history, now = store.load([root / "data"]), datetime.now(UTC)
     paid = [t for t in config.targets.values() if t.paid]
+    if (target or canary) and not repeats:
+        raise typer.BadParameter("--target and --canary need --repeats")
+    if target and target not in [t.name for t in paid]:
+        raise typer.BadParameter(f"unknown paid target {target}")
+    if target:
+        paid = [t for t in paid if t.name == target]
     due = paid if repeats else [t for t in paid if runner.is_due(t, history, now)]
     if not due:
         typer.echo("nothing is due", err=True)
         return
-    chosen = _chosen(canaries, config.calibration) if repeats else canaries
+    chosen = _chosen(canaries, [canary] if canary else config.calibration) if repeats else canaries
     worst = runner.run_worst_case(due, chosen, config.max_output_tokens, repeats)
     if repeats:
         # A mistyped number must not use up the month.
