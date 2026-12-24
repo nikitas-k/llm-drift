@@ -70,7 +70,7 @@ def estimate(
     root: Root = Path("."),
     pack_dir: PackDir = None,
     input_tokens: int = 600,
-    output_tokens: int = 800,
+    output_tokens: int = 250,
 ):
     """Projected spend per 30 days on each cadence, excluding reruns."""
     config = load_config(root / "targets.yaml")

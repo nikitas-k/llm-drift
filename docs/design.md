@@ -22,13 +22,13 @@ and [OpenAI](https://developers.openai.com/api/docs/pricing).
 | Target | Model ID | API | Input | Output | Cadence |
 | --- | --- | --- | ---: | ---: | --- |
 | `haiku` | `anthropic/claude-haiku-5.5` | OpenRouter, Messages format | 0.10 | 0.50 | every 6 h |
-| `sonnet` | `anthropic/claude-sonnet-5.6` | OpenRouter, Messages format | 2.00 | 10.00 | every 30 h |
-| `gpt` | `openai/gpt-5.6-luna` | OpenRouter, Responses format | 0.20 | 1.20 | every 30 h |
+| `sonnet` | `anthropic/claude-sonnet-5.6` | OpenRouter, Messages format | 2.00 | 10.00 | every 6 h |
+| `gpt` | `openai/gpt-5.6-luna` | OpenRouter, Responses format | 0.20 | 1.20 | every 6 h |
 | `qwen` | `qwen3:latest` | Ollama `/v1/chat/completions` | 0 | 0 | on demand |
 
-The Haiku price applies to prompts up to 100,000 tokens. A 30-hour interval moves each run
-six hours later in the day than the last, so results do not all come from the same hour. `qwen` runs on a local
-machine for development and calibration, and is not part of the schedule.
+The Haiku price applies to prompts up to 100,000 tokens. Runs are at four times of day, so
+results do not all come from the same hour. `qwen` runs on a local machine for development
+and calibration, and is not part of the schedule.
 
 Hosted models are called through [OpenRouter](https://openrouter.ai). Several companies
 serve the same model there, so every call:
@@ -282,8 +282,8 @@ Simulated chance of an alert from the borderline rule, testing once a day, from 
 
 The first column is the false-alarm rate. Repeated daily testing raises it well
 above the 1% of a single test. With three scheduled targets, expect a false alarm
-from this rule about once every four months. The 30-hourly targets will miss small drops.
-That is the price of the spend cap.
+from this rule about once every four months. All hosted targets are 6-hourly. The other row
+shows what a slower schedule would miss.
 
 Except for the floor rule, no alert is possible until a target has 14 days of reference
 data. The 70% limit has been checked against the variation measured in section 6.1. The 2x
@@ -332,35 +332,37 @@ What this means for the rules (`scripts/plot_calibration.py data data/open`):
   from the model alone. One result means little, which is why borderline canaries are
   pooled. It is not borderline for the hosted models, which passed every time.
 - **Output length:** the table gives the simulated chance of a length alert within 30 days,
-  for a 30-hourly target whose 14 canaries all varied as much as the one named.
+  for a 6-hourly target whose 14 canaries all varied as much as the one named.
 
 | Real change in length | None | -20% | -30% | -40% |
 | --- | ---: | ---: | ---: | ---: |
-| Qwen3, all like `schema_symptom_extract` | 0% | 0% | 97% | 100% |
-| Qwen3, all like `clin_border_thunderclap` | 1.5% | 61% | 97% | 100% |
-| Hosted models, lowest to highest | 0% | 0% to 2% | 0% to 97% | 100% |
+| Qwen3, all like `schema_symptom_extract` | 0% | 0% | 99% | 100% |
+| Qwen3, all like `clin_border_thunderclap` | 0.3% | 24% | 99% | 100% |
+| Hosted models, lowest to highest | 0% | 0% | 0% to 97% | 100% |
 
-So for the hosted models a 40% drop would be caught, a 20% drop would usually be missed, and
-a drop close to the 30% limit could go either way.
+So for the hosted models a 40% drop would be caught, a 20% drop would be missed, and a drop
+close to the 30% limit could go either way.
 
 ## 7. Budget
 
 Estimated cost per 30 days for the 14 canaries that hosted models get. Tokens are per canary, with all turns of a
 tool chain together, and 600 input tokens are assumed:
 
-| Schedule | 300 output tokens | 800 | 1,500 |
+| Schedule | 150 output tokens | 250 | 800 |
 | --- | ---: | ---: | ---: |
-| All hosted targets every 6 h | $8.22 | $18.04 | $31.80 |
-| Haiku every 6 h, Sonnet and GPT-5.6 daily | $2.32 | $5.09 | $8.97 |
-| Haiku every 6 h, Sonnet and GPT-5.6 every 30 h | $1.93 | $4.23 | $7.45 |
+| All hosted targets every 6 h | $5.27 | $7.23 | $18.04 |
+| Haiku every 6 h, Sonnet and GPT-5.6 daily | $1.49 | $2.04 | $5.09 |
 
-The third schedule is the default. OpenRouter adds 5.5% to card payments, and at least
+The first schedule is the default. OpenRouter adds 5.5% to card payments, and at least
 $0.80, so a $9.20 top-up costs $10. That $9.20 is split into $8.20 for scheduled runs and
 $1 for manual runs, because a scheduled run cannot see spend on a local machine. The
-schedule fits its share if replies average under about 1,660 tokens. On the two calibrated
-canaries the hosted models' median reply was 46 to 219 tokens, so the real cost is likely to
-be below the first column. The other 12 have not been measured, and tool chains take several
-calls. Reruns after a floor failure are extra.
+schedule fits its share if replies average under about 300 tokens.
+
+The first scheduled run, on 24 December 2026, averaged 251 output tokens per canary for
+Haiku, 178 for Sonnet and 110 for GPT-5.6, and cost $0.044. At that rate the schedule costs
+about $5.23 per 30 days, of which Sonnet is $4.65. Reruns after a floor failure are extra. A
+run whose results are lost counts at its whole reservation, which is up to $2.02. If the
+share runs out, scheduled runs stop until the next month.
 
 These controls enforce the cap:
 

@@ -13,7 +13,7 @@ WINDOW_DAYS = 7
 ALPHA = 0.01
 OUTPUT_RATIO = 0.7
 LATENCY_RATIO = 2.0
-MIN_SAMPLES = 4  # a target run every 30 h has five or six results in 7 days
+MIN_SAMPLES = 4  # the daily control has about seven results in 7 days
 CONFIRM_FAILURES = 2
 
 

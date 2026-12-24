@@ -21,14 +21,16 @@ from llm_drift.detector import (
     CONFIRM_FAILURES,
     MIN_SAMPLES,
     OUTPUT_RATIO,
+    REFERENCE_DAYS,
     WINDOW_DAYS,
     wilson,
 )
 from llm_drift.runner import CONFIRM_RUNS
 
 ROOT = Path(__file__).parent.parent
-REFERENCE_N, CURRENT_N, DRAWS = 11, 5, 5000  # one canary run every 30 hours
-CANARIES, EVERY_H, DAYS, MONTHS = 14, 30, 30, 1000  # a hosted target on the slower schedule
+CANARIES, EVERY_H, DAYS, MONTHS = 14, 6, 30, 1000  # a hosted target
+REFERENCE_N, CURRENT_N = (days * 24 // EVERY_H for days in (REFERENCE_DAYS, WINDOW_DAYS))
+DRAWS = 5000
 
 
 def floor_alarm(fail_rate: float) -> float:
@@ -117,7 +119,7 @@ def main() -> None:
         row[2].axvline(OUTPUT_RATIO, color="#dc2626", ls="--", label=f"limit {OUTPUT_RATIO:.0%}")
         row[2].set(
             title=f"Length ratio with no change\nfalse alarm in {false:.1%} of months",
-            xlabel="7-day median / 14-day median, every 30 h",
+            xlabel=f"7-day median / 14-day median, every {EVERY_H} h",
             ylabel="simulated weeks",
         )
         row[2].legend(fontsize=8)
