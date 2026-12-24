@@ -137,6 +137,7 @@ If you wrote the agent yourself, give it this as a tool. It is free, and calls n
 ```python
 import json, subprocess
 
+
 def check_models() -> dict:
     """Say whether the models I watch have changed, and when each was last tested."""
     command = [".venv/bin/drift", "check", "--local", "--json"]
