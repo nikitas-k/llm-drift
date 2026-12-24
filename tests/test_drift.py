@@ -822,6 +822,30 @@ def test_a_moving_control_puts_the_blame_on_the_harness(tmp_path):
     assert page.count("stroke-dasharray") == 3  # borderline, latency, length
 
 
+def test_each_run_is_one_dot_even_on_the_same_day(tmp_path):
+    first = history(6, days=1)
+    first = [r.model_copy(update={"ts": NOW + timedelta(seconds=i)}) for i, r in enumerate(first)]
+    later = {"run_id": "20270101T000000Z-ffffff", "status": "pass"}
+    second = [r.model_copy(update=later | {"ts": r.ts + timedelta(hours=6)}) for r in first]
+    page = report.build(first + second, tmp_path, now=NOW + timedelta(hours=7)).read_text()
+    chart = page.split("<h2>Borderline pass rate</h2>")[1].split("</svg>")[0]
+    assert chart.count("<circle") == 2
+    assert f"t {NOW:%Y-%m-%d %H:%M}: " in chart
+    assert f"t {NOW + timedelta(hours=6):%Y-%m-%d %H:%M}: 100%" in chart
+
+
+def test_chart_lines_average_the_last_seven_days():
+    one = history(6, days=1)[0]
+    runs = [(0, 0.0), (6, 1.0), (24 * 7, 1.0), (24 * 7 + 6, 1.0)]
+    values = [
+        (one.model_copy(update={"run_id": str(h), "ts": NOW + timedelta(hours=h)}), v)
+        for h, v in runs
+    ]
+    points = report._by_run(values, report.mean)[one.target]
+    assert [v for _, v, _ in points] == [0, 1, 1, 1]
+    assert [line for _, _, line in points] == [0, 0.5, 1, 1]
+
+
 def test_the_baseline_figure_shows_only_calibrations(tmp_path):
     scheduled = history(6)
     runs = [r.model_copy(update={"purpose": "calibration"}) for r in scheduled]

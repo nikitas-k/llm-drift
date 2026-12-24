@@ -5,9 +5,9 @@ from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from html import escape
 from pathlib import Path
-from statistics import median, quantiles
+from statistics import mean, median, quantiles
 
-from .detector import comparable, detect, reference_of, verdict, wilson
+from .detector import WINDOW_DAYS, comparable, detect, reference_of, verdict, wilson
 from .models import Record
 from .pages import PAGES, layout, markdown
 
@@ -21,44 +21,56 @@ LEADS = {
 }
 
 
-def _daily(records: list[Record], value) -> dict[str, list[tuple]]:
-    buckets: dict[tuple, list] = defaultdict(list)
-    for r in records:
-        if r.purpose == "scheduled" and (v := value(r)) is not None:
-            buckets[r.target, r.ts.astimezone(UTC).date()].append(v)
-    series: dict[str, list] = defaultdict(list)
-    for (target, day), values in sorted(buckets.items()):
-        series[target].append((day, values))
-    return series
+def _by_run(values: list[tuple[Record, float]], average) -> dict[str, list[tuple]]:
+    """Per target and in time order: when each run started, its average, and the average of
+    every value in the WINDOW_DAYS up to and including it."""
+    runs: dict[tuple, list] = defaultdict(list)
+    for r, v in sorted(values, key=lambda item: item[0].ts):
+        runs[r.target, r.run_id].append((r.ts.astimezone(UTC), v))
+    found: dict[str, list] = defaultdict(list)
+    for (target, _), rows in runs.items():
+        found[target].append((rows[0][0], [v for _, v in rows]))
+    window = timedelta(days=WINDOW_DAYS)
+    return {
+        target: [
+            (ts, average(own), average([v for t, vs in rows if ts - window < t <= ts for v in vs]))
+            for ts, own in rows
+        ]
+        for target, rows in found.items()
+    }
+
+
+def _pass_rate(records: list[Record], kind: str) -> dict[str, list[tuple]]:
+    scored = [
+        (r, r.status == "pass")
+        for r in records
+        if r.purpose == "scheduled" and r.kind == kind and r.status in ("pass", "fail")
+    ]
+    return _by_run(scored, mean)
 
 
 def _relative(records: list[Record], field: str) -> dict[str, list[tuple]]:
-    """Daily median of each result divided by its own canary's reference median."""
-    buckets: dict[tuple, list] = defaultdict(list)
+    """Results divided by their own canary's reference median."""
+    ratios = []
     for rows in comparable(records).values():
         known = [r for r in rows if getattr(r, field) is not None]
         reference = [getattr(r, field) for r in reference_of(known)] if known else []
-        if not reference or not (base := median(reference)):
-            continue
-        for r in known:
-            buckets[r.target, r.ts.astimezone(UTC).date()].append(getattr(r, field) / base)
-    series: dict[str, list] = defaultdict(list)
-    for (target, day), values in sorted(buckets.items()):
-        series[target].append((day, median(values)))
-    return series
+        if reference and (base := median(reference)):
+            ratios += [(r, getattr(r, field) / base) for r in known]
+    return _by_run(ratios, median)
 
 
 def _chart(
     title: str, series: dict[str, list[tuple]], colours: dict, fmt, top=None, control=None
 ) -> str:
-    days = sorted({d for points in series.values() for d, _ in points})
-    if not days:
+    times = sorted({ts for points in series.values() for ts, _, _ in points})
+    if not times:
         return f"<h2>{escape(title)}</h2><p>No data yet.</p>"
-    top = top or max(v for points in series.values() for _, v in points) * 1.1 or 1
-    span = max((days[-1] - days[0]).days, 1)
+    top = top or max(v for points in series.values() for _, v, _ in points) * 1.1 or 1
+    span = (times[-1] - times[0]) or timedelta(days=1)
 
-    def x(day):
-        return LEFT + (WIDTH - LEFT - 12) * (day - days[0]).days / span
+    def x(ts):
+        return LEFT + (WIDTH - LEFT - 12) * ((ts - times[0]) / span)
 
     def y(v):
         return 8 + (HEIGHT - BOTTOM - 8) * (1 - v / top)
@@ -69,20 +81,22 @@ def _chart(
             f'<line x1="{LEFT}" x2="{WIDTH}" y1="{y(tick):.1f}" y2="{y(tick):.1f}" class="g"/>'
             f'<text x="{LEFT - 6}" y="{y(tick) + 4:.1f}" text-anchor="end">{fmt(tick)}</text>'
         )
-    parts.append(f'<text x="{LEFT}" y="{HEIGHT - 6}">{days[0]}</text>')
-    parts.append(f'<text x="{WIDTH}" y="{HEIGHT - 6}" text-anchor="end">{days[-1]}</text>')
+    parts.append(f'<text x="{LEFT}" y="{HEIGHT - 6}">{times[0]:%Y-%m-%d %H:%M}</text>')
+    if times[-1] > times[0]:
+        end = f"{times[-1]:%Y-%m-%d %H:%M}"
+        parts.append(f'<text x="{WIDTH}" y="{HEIGHT - 6}" text-anchor="end">{end}</text>')
     # The control goes last, so that no other line can hide it.
     for target, points in sorted(series.items(), key=lambda item: item[0] == control):
         colour = colours[target]
-        path = " ".join(f"{x(d):.1f},{y(v):.1f}" for d, v in points)
+        path = " ".join(f"{x(ts):.1f},{y(v):.1f}" for ts, _, v in points)
         dash = ' stroke-dasharray="6 4"' if target == control else ""
         parts.append(
             f'<polyline points="{path}" fill="none" stroke="{colour}" stroke-width="2"{dash}/>'
         )
         parts += [
-            f'<circle cx="{x(d):.1f}" cy="{y(v):.1f}" r="3" fill="{colour}">'
-            f"<title>{escape(target)} {d}: {fmt(v)}</title></circle>"
-            for d, v in points
+            f'<circle cx="{x(ts):.1f}" cy="{y(v):.1f}" r="4" fill="{colour}" fill-opacity=".7">'
+            f"<title>{escape(target)} {ts:%Y-%m-%d %H:%M}: {fmt(v)}</title></circle>"
+            for ts, v, _ in points
         ]
     return f"<h2>{escape(title)}</h2>{''.join(parts)}</svg>"
 
@@ -313,15 +327,6 @@ def build(
     targets = sorted({r.target for r in records if r.purpose == "scheduled"})
     colours = {t: COLOURS[i % len(COLOURS)] for i, t in enumerate(targets)}
 
-    def rate(kind):
-        def value(r):
-            return (r.status == "pass") if r.kind == kind and r.status in ("pass", "fail") else None
-
-        return {
-            t: [(d, sum(v) / len(v)) for d, v in points]
-            for t, points in _daily(records, value).items()
-        }
-
     def chart(title, series, fmt, top=None):
         return _chart(title, series, colours, fmt, top, control)
 
@@ -341,8 +346,8 @@ def build(
     items = "".join(f"<li>{escape(str(a))}</li>" for a in alerts)
     charts = "".join(
         [
-            chart("Floor pass rate", rate("floor"), percent, 1),
-            chart("Borderline pass rate", rate("borderline"), percent, 1),
+            chart("Floor pass rate", _pass_rate(records, "floor"), percent, 1),
+            chart("Borderline pass rate", _pass_rate(records, "borderline"), percent, 1),
             chart(
                 "Time to first token, relative to first 14 days",
                 _relative(records, "ttft_ms"),
@@ -367,6 +372,8 @@ def build(
         monitoring = f"""<h2>Anomalies</h2><p>{verdict(alerts, control)}</p>{found}
 {recent}
 <p>The alerts and charts cover only the hosted models and the control.</p>
+<p>Each dot is one run. Lines show the average of the last {WINDOW_DAYS} days.
+Times are in UTC.</p>
 <p>{legend}</p>
 {charts}"""
     elif rows:
