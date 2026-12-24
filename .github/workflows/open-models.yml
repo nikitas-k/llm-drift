@@ -1,0 +1,142 @@
+name: open-models
+
+# Uses no API keys. Each model gets its own job, and so its own runner and disk.
+# The schedules need the repository variable DRIFT_OPEN_MODELS set to "true". The pinned
+# control runs daily, so that it can be compared with the hosted models. All run weekly.
+on:
+  schedule:
+    - cron: "41 3 * * 0"
+    - cron: "41 3 * * 1-6"
+  workflow_dispatch:
+    inputs:
+      model:
+        description: One name from open_models in targets.yaml. Empty runs all.
+        type: string
+      repeats:
+        description: Calibrate with this many runs per calibration canary. Empty for a normal run.
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: open-models
+  cancel-in-progress: false
+
+jobs:
+  list:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || vars.DRIFT_OPEN_MODELS == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      models: ${{ steps.list.outputs.models }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - id: list
+        env:
+          MODEL: ${{ inputs.model }}
+          CONTROL_ONLY: ${{ github.event.schedule == '41 3 * * 1-6' }}
+        run: |
+          if [ "$CONTROL_ONLY" = true ]; then
+            models=$(drift open-models --control)
+          else
+            models=$(drift open-models --only "$MODEL")
+          fi
+          echo "models=$models" >> "$GITHUB_OUTPUT"
+          echo "$models" > models.json
+      # A lone artifact is unpacked without a folder named after it. This second one makes
+      # sure that `drift collect` can always tell which job sent which results.
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: open-models
+          path: models.json
+          retention-days: 30
+
+  run:
+    needs: list
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.list.outputs.models) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    permissions:
+      contents: read
+    env:
+      OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_CONTEXT_LENGTH: "8192"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Install Ollama without its GPU libraries
+        env:
+          VERSION: v0.40.25
+          SHA256: 48dae470e2cf4a5d42d36dcf8a9364facef4bd277bf2a7a5e7518a9991d4ef99
+        run: |
+          archive="$RUNNER_TEMP/ollama.tar.zst"
+          curl -fsSL --retry 3 -o "$archive" \
+            "https://github.com/ollama/ollama/releases/download/$VERSION/ollama-linux-amd64.tar.zst"
+          echo "$SHA256  $archive" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/ollama"
+          tar --zstd -xf "$archive" -C "$RUNNER_TEMP/ollama" \
+            --exclude='lib/ollama/cuda_*' --exclude='lib/ollama/vulkan'
+          rm "$archive"
+          echo "$RUNNER_TEMP/ollama/bin" >> "$GITHUB_PATH"
+      - name: Pull the model
+        timeout-minutes: 30
+        env:
+          MODEL: ${{ matrix.model }}
+        run: |
+          ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          curl -fsS --retry 30 --retry-delay 1 --retry-connrefused \
+            "http://$OLLAMA_HOST/api/version"
+          ollama pull "$MODEL"
+          df -h /
+      - name: Run canaries
+        timeout-minutes: 310
+        env:
+          NAME: ${{ matrix.name }}
+          REPEATS: ${{ inputs.repeats }}
+        run: drift run -t "$NAME" --out out ${REPEATS:+--repeats "$REPEATS"}
+      - if: failure()
+        run: tail -n 50 "$RUNNER_TEMP/ollama.log"
+      - if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: open-${{ matrix.name }}
+          path: out
+          if-no-files-found: ignore
+          retention-days: 30
+
+  save:
+    needs: run
+    if: ${{ !cancelled() && needs.run.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          # The run's own commit, so that a canary edited since then does not reject its results.
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          pattern: open-*
+          path: incoming
+      - run: drift collect incoming --open
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/push_data.sh "Record open-model run"

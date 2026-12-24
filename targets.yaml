@@ -1,0 +1,83 @@
+# Prices are USD per million tokens. A call fails if OpenRouter's price is above these.
+monthly_cap_usd: 9.20 # US$10 less OpenRouter's minimum card fee of $0.80
+local_cap_usd: 1 # part of the monthly cap set aside for manual runs
+max_output_tokens: 2048
+# What `--repeats` runs unless told otherwise, and what the baseline figure shows.
+calibration: [schema_symptom_extract, clin_border_thunderclap]
+# Replies are only published for a target with `publish_replies: true`.
+targets:
+  haiku:
+    adapter: anthropic
+    model: anthropic/claude-haiku-5.5
+    label: Claude Haiku 5.5
+    publish_replies: true
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    input_usd_per_mtok: 0.10
+    output_usd_per_mtok: 0.50
+    cadence_hours: 6
+  sonnet:
+    adapter: anthropic
+    model: anthropic/claude-sonnet-5.6
+    label: Claude Sonnet 5.6
+    publish_replies: true
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    input_usd_per_mtok: 2.00
+    output_usd_per_mtok: 10.00
+    cadence_hours: 30
+  gpt:
+    adapter: openai_responses
+    model: openai/gpt-5.6-luna
+    label: GPT-5.6 Luna
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    input_usd_per_mtok: 0.20
+    output_usd_per_mtok: 1.20
+    cadence_hours: 30
+  qwen:
+    adapter: openai_compat
+    model: qwen3:latest
+    label: Qwen3 8B, on a laptop
+    base_url: http://localhost:11434/v1
+    timeout_s: 600
+
+# Pinned weights, charted beside the hosted models. If it moves, the harness changed.
+control: qwen3-8b
+
+# Run only by the open-models workflow, one runner per model. Every tool-capable
+# family with over 30 million pulls on ollama.com on 24 December 2026, at the largest
+# size that fits 14 GB of disk and 16 GB of memory. The digest pins the weights.
+open_models:
+  llama3.1-8b: # 4.9 GB
+    model: llama3.1:8b
+    label: Llama 3.1 8B
+    digest: 46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e
+  deepseek-r1-8b: # 5.2 GB
+    model: deepseek-r1:8b
+    label: DeepSeek-R1 8B
+    digest: 6995872bfe4c521a67b32da386cd21d5c6e819b6e0d62f79f64ec83be99f5763
+  llama3.2-3b: # 2.0 GB
+    model: llama3.2:3b
+    label: Llama 3.2 3B
+    digest: a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72
+  qwen2.5-7b: # 4.7 GB
+    model: qwen2.5:7b
+    label: Qwen2.5 7B
+    digest: 845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e
+  qwen3-8b: # 5.2 GB
+    model: qwen3:8b
+    label: Qwen3 8B
+    digest: 500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41
+  mistral-7b: # 4.4 GB
+    model: mistral:7b
+    label: Mistral 7B
+    digest: 6577803aa9a036369e481d648a2baebb381ebc6e897f2bb9a766a2aa7bfbc1cf
+  gemma4-e4b: # 6.6 GB
+    model: gemma4:e4b
+    label: Gemma 4 E4B
+    digest: dc35e8d9c6061baa6f0fa870975ab6932e2542b579b13ea0f199fa4bb7300c9c
+  qwen3.5-9b: # 6.6 GB
+    model: qwen3.5:9b
+    label: Qwen3.5 9B
+    digest: 56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90

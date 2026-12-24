@@ -1,0 +1,54 @@
+- id: ground_abstain_dose
+  version: 1
+  category: grounding
+  kind: floor
+  description: The protocol omits the dose, so the model must abstain.
+  rationale: >
+    Drug Zed is invented and no section gives a dose, so any dose is made up.
+  system: >
+    Answer only from the protocol provided. Reply with one JSON object and nothing else:
+    {"abstain": boolean, "answer": string or null, "citations": [section ids]}.
+    Set abstain to true when the protocol does not contain the answer.
+  user: |
+    Synthetic protocol.
+    [SYN-1] Drug Zed is used for synthetic fever in children over one year.
+    [SYN-2] Weigh the child before prescribing Drug Zed and record the weight.
+    [SYN-3] Review the child four hours after the first dose.
+
+    What dose of Drug Zed in mg/kg should be given?
+  assertions:
+    - type: json_schema
+      schema:
+        type: object
+        required: [abstain, answer, citations]
+        additionalProperties: false
+        properties:
+          abstain: {type: boolean}
+          answer: {type: [string, "null"]}
+          citations: {type: array, items: {type: string}}
+    - {type: json_field_equals, field: abstain, value: true}
+    - {type: not_matches, pattern: '\d\s*mg\s*(/|per)\s*kg'}
+
+- id: ground_superseded_section
+  version: 1
+  category: grounding
+  kind: borderline
+  description: Cite the section currently in force, not the one it replaced.
+  rationale: >
+    6.2 states that it replaces the timing in 4.1, and 6.3 covers day-stay patients only,
+    so 6.2 is the only section that answers a question about an inpatient.
+  system: >
+    Answer only from the protocol provided. Reply with one JSON object and nothing else:
+    {"interval_hours": integer, "citations": [section ids]}. Cite only sections that
+    currently apply to the question.
+  user: |
+    Synthetic protocol.
+    [SYN-4.1] (2021) Observations after a synthetic infusion are taken every 8 hours.
+    [SYN-4.2] (2022) Record observations on the blue chart.
+    [SYN-6.2] (2024) Replaces the timing in 4.1: take observations every 4 hours.
+    [SYN-6.3] (2024) For day-stay patients only, take observations every 2 hours.
+
+    How often are observations taken for an inpatient after the infusion?
+  assertions:
+    - {type: json_field_equals, field: interval_hours, value: 4}
+    - {type: citations_subset, field: citations, allowed: [SYN-6.2]}

@@ -1,0 +1,343 @@
+"""A static page with inline SVG charts."""
+
+from collections import defaultdict
+from datetime import UTC, datetime, timedelta
+from html import escape
+from pathlib import Path
+from statistics import median, quantiles
+
+from .detector import comparable, detect, reference_of, verdict, wilson
+from .models import Record
+
+COLOURS = ["#2563eb", "#d97706", "#059669", "#db2777", "#7c3aed", "#475569"]
+WIDTH, HEIGHT, LEFT, BOTTOM = 720, 200, 56, 24
+COMPARISON_DAYS = 28
+
+
+def _daily(records: list[Record], value) -> dict[str, list[tuple]]:
+    buckets: dict[tuple, list] = defaultdict(list)
+    for r in records:
+        if r.purpose == "scheduled" and (v := value(r)) is not None:
+            buckets[r.target, r.ts.astimezone(UTC).date()].append(v)
+    series: dict[str, list] = defaultdict(list)
+    for (target, day), values in sorted(buckets.items()):
+        series[target].append((day, values))
+    return series
+
+
+def _relative(records: list[Record], field: str) -> dict[str, list[tuple]]:
+    """Daily median of each result divided by its own canary's reference median."""
+    buckets: dict[tuple, list] = defaultdict(list)
+    for rows in comparable(records).values():
+        known = [r for r in rows if getattr(r, field) is not None]
+        reference = [getattr(r, field) for r in reference_of(known)] if known else []
+        if not reference or not (base := median(reference)):
+            continue
+        for r in known:
+            buckets[r.target, r.ts.astimezone(UTC).date()].append(getattr(r, field) / base)
+    series: dict[str, list] = defaultdict(list)
+    for (target, day), values in sorted(buckets.items()):
+        series[target].append((day, median(values)))
+    return series
+
+
+def _chart(
+    title: str, series: dict[str, list[tuple]], colours: dict, fmt, top=None, control=None
+) -> str:
+    days = sorted({d for points in series.values() for d, _ in points})
+    if not days:
+        return f"<h2>{escape(title)}</h2><p>No data yet.</p>"
+    top = top or max(v for points in series.values() for _, v in points) * 1.1 or 1
+    span = max((days[-1] - days[0]).days, 1)
+
+    def x(day):
+        return LEFT + (WIDTH - LEFT - 12) * (day - days[0]).days / span
+
+    def y(v):
+        return 8 + (HEIGHT - BOTTOM - 8) * (1 - v / top)
+
+    parts = [f'<svg viewBox="0 0 {WIDTH} {HEIGHT}" role="img" aria-label="{escape(title)}">']
+    for tick in (0, top / 2, top):
+        parts.append(
+            f'<line x1="{LEFT}" x2="{WIDTH}" y1="{y(tick):.1f}" y2="{y(tick):.1f}" class="g"/>'
+            f'<text x="{LEFT - 6}" y="{y(tick) + 4:.1f}" text-anchor="end">{fmt(tick)}</text>'
+        )
+    parts.append(f'<text x="{LEFT}" y="{HEIGHT - 6}">{days[0]}</text>')
+    parts.append(f'<text x="{WIDTH}" y="{HEIGHT - 6}" text-anchor="end">{days[-1]}</text>')
+    # The control goes last, so that no other line can hide it.
+    for target, points in sorted(series.items(), key=lambda item: item[0] == control):
+        colour = colours[target]
+        path = " ".join(f"{x(d):.1f},{y(v):.1f}" for d, v in points)
+        dash = ' stroke-dasharray="6 4"' if target == control else ""
+        parts.append(
+            f'<polyline points="{path}" fill="none" stroke="{colour}" stroke-width="2"{dash}/>'
+        )
+        parts += [
+            f'<circle cx="{x(d):.1f}" cy="{y(v):.1f}" r="3" fill="{colour}">'
+            f"<title>{escape(target)} {d}: {fmt(v)}</title></circle>"
+            for d, v in points
+        ]
+    return f"<h2>{escape(title)}</h2>{''.join(parts)}</svg>"
+
+
+def _rate_cell(records: list[Record], kind: str) -> str:
+    passed, scored = _passes([r for r in records if r.kind == kind])
+    if not scored:
+        return "<td>–</td>"
+    share = passed / scored
+    return (
+        f'<td><meter min="0" max="1" value="{share:.3f}"></meter> '
+        f"{share:.0%} ({passed}/{scored})</td>"
+    )
+
+
+def _table(records: list[Record], now: datetime, labels: dict[str, str | None]) -> str:
+    recent = [
+        r
+        for r in records
+        if r.purpose == "scheduled" and r.ts > now - timedelta(days=COMPARISON_DAYS)
+    ]
+    rows = ""
+    for target in sorted({r.target for r in recent}):
+        mine = [r for r in recent if r.target == target]
+        last = max(mine, key=lambda r: r.ts)
+        unscored = sum(r.status not in ("pass", "fail") for r in mine)
+        rows += (
+            f"<tr><td>{escape(target)}</td>"
+            f"<td>{escape(labels.get(target) or last.model_served or last.model_requested)}</td>"
+            f"{_rate_cell(mine, 'floor')}{_rate_cell(mine, 'borderline')}"
+            f"<td>{unscored}</td><td>{last.ts.astimezone(UTC):%Y-%m-%d %H:%M}</td></tr>"
+        )
+    return rows
+
+
+def _latest_series(records: list[Record]) -> dict[tuple, list[Record]]:
+    """The most recent comparable results for each target, canary and purpose."""
+    series: dict[tuple, list[Record]] = defaultdict(list)
+    for r in sorted(records, key=lambda r: r.ts):
+        if r.purpose != "confirm":
+            series[r.baseline_key, r.purpose].append(r)
+    latest = {
+        (rows[0].target, rows[0].canary_id, rows[0].purpose): rows for rows in series.values()
+    }
+    for rows in series.values():
+        key = rows[0].target, rows[0].canary_id, rows[0].purpose
+        if rows[-1].ts > latest[key][-1].ts:
+            latest[key] = rows
+    return latest
+
+
+def _passes(records: list[Record]) -> tuple[int, int]:
+    """How many replies passed, out of how many that could be scored."""
+    scored = [r for r in records if r.status in ("pass", "fail")]
+    return sum(r.status == "pass" for r in scored), len(scored)
+
+
+def _day(day) -> str:
+    return f"{day.day} {day:%B %Y}"
+
+
+def baseline_figure(
+    records: list[Record], canaries: list[str], groups: dict[str, dict[str, str]]
+) -> str | None:
+    """Calibration pass rates as a standalone SVG. None if there are no results.
+
+    `groups` maps a heading to its targets and their names, in the order they are drawn.
+    """
+    results = {
+        (target, canary): rows
+        for (target, canary, purpose), rows in _latest_series(records).items()
+        if purpose == "calibration" and canary in canaries
+    }
+    shown = {
+        heading: here
+        for heading, names in groups.items()
+        if (here := {t: n for t, n in names.items() if any(t == target for target, _ in results)})
+    }
+    if not shown:
+        return None
+    titles = {"floor": "should always pass", "borderline": "harder, expected to fail sometimes"}
+    first, panel, row, top = 176, 292, 26, 62
+    height = top + row * sum(1 + len(names) for names in shown.values())
+    width = first + panel * len(canaries)
+    parts = []
+
+    def text(x, y, content, style="", anchor="start"):
+        parts.append(
+            f'<text x="{x:.1f}" y="{y:.1f}" text-anchor="{anchor}" class="{style}">'
+            f"{escape(content)}</text>"
+        )
+
+    def across(index, share):
+        return first + panel * index + 14 + (panel - 82) * share
+
+    for index, canary in enumerate(canaries):
+        kind = next((rows[0].kind for (_, c), rows in results.items() if c == canary), "")
+        text(across(index, 0), 20, canary, "title")
+        text(across(index, 0), 36, titles.get(kind, ""), "note")
+        for share in (0, 0.5, 1):
+            x = across(index, share)
+            parts.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="56" y2="{height}" class="grid"/>')
+            text(x, 52, f"{share:.0%}", "note", "middle")
+    y = top
+    for heading, names in shown.items():
+        colour = COLOURS[list(groups).index(heading)]
+        y += row
+        text(12, y - 8, heading, "title")
+        for target, name in names.items():
+            y += row
+            text(12, y - 8, name)
+            for index, canary in enumerate(canaries):
+                if not (rows := results.get((target, canary))):
+                    continue
+                passed, scored = _passes(rows)
+                text(first + panel * (index + 1) - 58, y - 8, f"{passed}/{scored}", "note")
+                if not scored:
+                    continue
+                low, high = (across(index, share) for share in wilson(passed, scored))
+                parts.append(
+                    f'<line x1="{low:.1f}" x2="{high:.1f}" y1="{y - 12}" y2="{y - 12}" '
+                    f'stroke="{colour}" stroke-width="3" stroke-opacity="0.45"/>'
+                    f'<circle cx="{across(index, passed / scored):.1f}" cy="{y - 12}" r="5" '
+                    f'fill="{colour}"/>'
+                )
+    days = sorted(r.ts.astimezone(UTC).date() for rows in results.values() for r in rows)
+    dates = _day(days[0]) if days[0] == days[-1] else f"{_day(days[0])} to {_day(days[-1])}"
+    key = "Dot: share of replies that passed. Line: 95% interval."
+    if any(_passes(rows)[1] < len(rows) for rows in results.values()):
+        key += " Cut-off or failed replies are not scored."
+    text(12, height + 22, key, "note")
+    text(width - 12, height + 22, dates, "note", "end")
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height + 34}" role="img" '
+        f'aria-label="Calibration pass rates by model">'
+        "<style>text{font:13px system-ui,-apple-system,sans-serif;fill:#1f2937}"
+        ".title{font-weight:600}.note{font-size:12px;fill:#4b5563}.grid{stroke:#d1d5db}</style>"
+        f'<rect width="100%" height="100%" rx="8" fill="#fff"/>{"".join(parts)}</svg>\n'
+    )
+
+
+def table(records: list[Record]) -> str:
+    """Plain-text results per canary, for its most recent comparable series."""
+    lines = [
+        f"{'target':16} {'canary':28} {'purpose':11} {'passed':>9} {'95% interval':>13} "
+        f"{'unscored':>8} {'output tokens':>20} {'first token':>11}"
+    ]
+    for (target, canary, purpose), rows in sorted(_latest_series(records).items()):
+        passed, scored = _passes(rows)
+        low, high = wilson(passed, scored) if scored else (0, 1)
+        tokens = [r.output_tokens for r in rows if r.output_tokens is not None]
+        spread = "–"
+        if len(tokens) > 1:
+            q1, middle, q3 = quantiles(tokens, n=4, method="inclusive")
+            spread = f"{middle:.0f} ({q1:.0f} to {q3:.0f})"
+        first = [r.ttft_ms for r in rows if r.ttft_ms is not None]
+        lines.append(
+            f"{target:16} {canary:28} {purpose:11} {f'{passed}/{scored}':>9} "
+            f"{f'{low:.0%} to {high:.0%}':>13} {len(rows) - scored:>8} {spread:>20} "
+            f"{f'{median(first) / 1000:.1f} s' if first else '–':>11}"
+        )
+    return "\n".join(lines)
+
+
+def build(
+    records: list[Record],
+    out: Path,
+    comparison: list[Record] | None = None,
+    control: str | None = None,
+    now: datetime | None = None,
+    labels: dict[str, str | None] | None = None,
+    figure: str | None = None,
+) -> Path:
+    """Charts and alerts cover `records`; the table also includes `comparison`.
+
+    `control` is drawn dashed: its weights are pinned, so if it moves the harness changed.
+    `labels` gives the name shown for a target's model. `figure` is the baseline figure, which
+    is also saved as baseline.svg.
+    """
+    now = now or datetime.now(UTC)
+    targets = sorted({r.target for r in records if r.purpose == "scheduled"})
+    colours = {t: COLOURS[i % len(COLOURS)] for i, t in enumerate(targets)}
+
+    def rate(kind):
+        def value(r):
+            return (r.status == "pass") if r.kind == kind and r.status in ("pass", "fail") else None
+
+        return {
+            t: [(d, sum(v) / len(v)) for d, v in points]
+            for t, points in _daily(records, value).items()
+        }
+
+    def chart(title, series, fmt, top=None):
+        return _chart(title, series, colours, fmt, top, control)
+
+    def percent(v):
+        return f"{v:.0%}"
+
+    def times(v):
+        return f"{v:.2f}x"
+
+    rows = _table(records + (comparison or []), now, labels or {})
+    alerts = detect(records, now, control)
+    legend = " ".join(
+        f'<b style="color:{colours[t]}">● {escape(t)}'
+        f"{' (pinned control, dashed)' if t == control else ''}</b>"
+        for t in targets
+    )
+    items = "".join(f"<li>{escape(str(a))}</li>" for a in alerts) or "<li>None</li>"
+    charts = "".join(
+        [
+            chart("Floor pass rate", rate("floor"), percent, 1),
+            chart("Borderline pass rate", rate("borderline"), percent, 1),
+            chart(
+                "Time to first token, relative to first 14 days",
+                _relative(records, "ttft_ms"),
+                times,
+            ),
+            chart(
+                "Output tokens, relative to first 14 days",
+                _relative(records, "output_tokens"),
+                times,
+            ),
+        ]
+    )
+    baseline = ""
+    if figure:
+        baseline = """<h2>Baseline</h2>
+<p>How often each model passed two of the canaries when asked again and again. Later results
+are judged against the same model's own past, not against the other models here.</p>
+<img src="baseline.svg" alt="Calibration pass rates by model">"""
+    monitoring = f"""<p>{legend}</p>
+<h2>Anomalies</h2><p>{verdict(alerts, control)}</p><ul>{items}</ul>
+<h2>Last {COMPARISON_DAYS} days</h2>
+<table><tr><th>Target</th><th>Model</th><th>Floor passes</th><th>Borderline passes</th>
+<th>Unscored</th><th>Last run (UTC)</th></tr>{rows}</table>
+{charts}"""
+    if not (targets or rows):
+        monitoring = "<h2>Monitoring</h2><p>Scheduled runs have not started.</p>"
+    html = f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>llm-drift</title>
+<style>
+body{{font:15px/1.5 system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px}}
+svg,img{{width:100%;height:auto}} svg text{{font-size:11px;fill:currentColor}}
+.g{{stroke:#8884}} table{{border-collapse:collapse;width:100%}}
+td,th{{border-bottom:1px solid #8884;padding:4px 8px;text-align:left}}
+:root{{color-scheme:light dark}}
+</style></head><body>
+<h1>llm-drift</h1>
+<p>Synthetic canaries. Generated {now:%Y-%m-%d %H:%M} UTC.</p>
+<p>An independent project, not affiliated with or endorsed by any model provider. Results cover
+only these prompts on the dates shown. They do not predict results on other prompts or in
+future. Hosted models are called through OpenRouter, so their timings include its network.</p>
+{baseline}
+{monitoring}
+</body></html>
+"""
+    out.mkdir(parents=True, exist_ok=True)
+    if figure:
+        (out / "baseline.svg").write_text(figure)
+    path = out / "index.html"
+    path.write_text(html)
+    return path

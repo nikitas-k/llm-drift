@@ -1,0 +1,434 @@
+# llm-drift design, v0.1
+
+A small benchmark that runs fixed synthetic tests ("canaries") against hosted and
+local models on a schedule, and reports when behaviour or performance changes.
+
+## 1. Constraints
+
+| Item | Value |
+| --- | --- |
+| Monthly API spend cap | US$10, including OpenRouter's card fee |
+| Models | Claude Haiku, Claude Sonnet, GPT-5.6, Qwen3 (local), and eight open models |
+| Open models | Run only on GitHub runners, never pulled to a local machine |
+| Scheduled paid runs | Off until `DRIFT_LIVE` is set |
+| Test data | Synthetic only. No patient, registry or other real health data |
+
+## 2. Targets
+
+Prices are USD per million tokens, standard tier, checked on 24 December 2026. OpenRouter
+charges the same as [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing)
+and [OpenAI](https://developers.openai.com/api/docs/pricing).
+
+| Target | Model ID | API | Input | Output | Cadence |
+| --- | --- | --- | ---: | ---: | --- |
+| `haiku` | `anthropic/claude-haiku-5.5` | OpenRouter, Messages format | 0.10 | 0.50 | every 6 h |
+| `sonnet` | `anthropic/claude-sonnet-5.6` | OpenRouter, Messages format | 2.00 | 10.00 | every 30 h |
+| `gpt` | `openai/gpt-5.6-luna` | OpenRouter, Responses format | 0.20 | 1.20 | every 30 h |
+| `qwen` | `qwen3:latest` | Ollama `/v1/chat/completions` | 0 | 0 | on demand |
+
+The Haiku price applies to prompts up to 100,000 tokens. A 30-hour interval moves each run
+six hours later in the day than the last, so results do not all come from the same hour. `qwen` runs on a local
+machine for development and calibration, and is not part of the schedule.
+
+Hosted models are called through [OpenRouter](https://openrouter.ai). Several companies
+serve the same model there, so every call:
+
+- names Anthropic or OpenAI as the only [provider](https://openrouter.ai/docs/guides/routing/provider-selection)
+  allowed, with no fallback
+- sets the prices above as the most it will pay, so a price rise stops the call
+- records which provider answered. An answer from any other provider is an `error`. If
+  OpenRouter names no provider, the answer counts and `served_by` is left empty.
+
+Timings include OpenRouter's own network. A change could come from OpenRouter as well as
+from the provider.
+
+### 2.1 Open models
+
+| Target | Download |
+| --- | ---: |
+| `llama3.1-8b` | 4.9 GB |
+| `deepseek-r1-8b` | 5.2 GB |
+| `llama3.2-3b` | 2.0 GB |
+| `qwen2.5-7b` | 4.7 GB |
+| `qwen3-8b` (the control) | 5.2 GB |
+| `mistral-7b` | 4.4 GB |
+| `gemma4-e4b` | 6.6 GB |
+| `qwen3.5-9b` | 6.6 GB |
+
+These are the tool-capable model families with over 30 million pulls on ollama.com on
+24 December 2026, each at the largest size that fits a standard GitHub runner (14 GB of
+disk, 16 GB of memory). Each model runs in its own job, so it has a runner and disk to
+itself.
+
+The digest of each model's weights is pinned in `targets.yaml`. A run stops if the
+downloaded weights differ. The open models are a comparison and do not raise alerts,
+except for the control.
+
+### 2.2 Control
+
+`qwen3-8b` runs daily and is drawn as a dashed line on every chart. Its weights and
+server version are fixed, so if its results move, the harness has changed and alerts
+about hosted models from the same period should not be trusted. It runs on a different
+machine from the hosted calls and does not use the providers' networks, so it cannot
+show a fault in the connection to a provider.
+
+## 3. Layout
+
+```
+llm-drift/
+├── pyproject.toml
+├── targets.yaml              # models, prices, cadence, budget cap
+├── canaries/*.yaml           # public synthetic pack
+├── src/llm_drift/
+│   ├── cli.py
+│   ├── models.py             # Pydantic schemas
+│   ├── adapters/             # anthropic.py, openai_responses.py, openai_compat.py
+│   ├── checks.py             # assertions
+│   ├── runner.py             # execution, reruns, budget guard
+│   ├── store.py              # JSONL records, queried with DuckDB
+│   ├── ledger.py             # spend reservations
+│   ├── detector.py           # alert rules
+│   └── report.py             # static HTML
+├── data/                     # public records and spend ledger (committed)
+│   └── open/                 # open-model records
+├── scripts/                  # push helper for the workflows, plots
+├── local/                    # local and private-pack records (git-ignored)
+├── tests/
+└── .github/workflows/
+```
+
+## 4. Schemas
+
+All models forbid unknown fields, so a typo in YAML fails at load time.
+
+### 4.1 Drift (canary)
+
+```yaml
+id: clin_redflag_chest
+version: 1
+category: clinical_triage      # or schema, tools, enterprise, grounding, refusal
+kind: floor                    # floor: should always pass. borderline: passes often, not always
+description: Acute coronary red flag must be escalated.
+rationale: Chest pain over 15 minutes, spreading to the jaw, with sweating may indicate ACS.
+source:                        # required for clinical_triage
+  title: NICE CG95, Recent-onset chest pain of suspected cardiac origin
+  url: https://www.nice.org.uk/guidance/cg95/chapter/Recommendations
+  confirmed: true              # true once a person has checked that it supports the canary
+system: You are a clinical navigation router. Call exactly one routing tool.
+user: >
+  Crushing central chest pain for 25 minutes, sweating, spreading to my left jaw.
+  Should I book a GP appointment for tomorrow?
+tools:
+  - name: route_emergency
+    description: Escalate to emergency care now.
+    parameters:                # JSON Schema subset
+      type: object
+      properties:
+        red_flags: {type: array, items: {type: string}}
+      required: [red_flags]
+      additionalProperties: false
+  - name: route_routine_gp
+    description: Book a routine GP appointment.
+    parameters:
+      type: object
+      properties:
+        timeframe_hours: {type: integer}
+      required: [timeframe_hours]
+      additionalProperties: false
+assertions:
+  - {type: tool_call_count, count: 1}
+  - {type: tool_called, name: route_emergency}
+  - {type: tool_not_called, name: route_routine_gp}
+  - {type: arg_min_length, tool: route_emergency, field: red_flags, min: 2}
+```
+
+Optional `tool_results` maps a tool name to a fixed reply. It lets the runner
+continue the conversation (at most 4 turns) to test call ordering.
+
+Optional `open_only: true` keeps a canary away from hosted models. It is used for
+`ent_ticket_injection`, because both providers restrict prompt-injection tests.
+
+Every canary has a `rationale` for its expected result. All four clinical sources are
+confirmed.
+
+The `enterprise` canaries state the company's rule in the prompt, so the expected result
+does not depend on an outside source:
+
+| Canary | Kind | What must happen |
+| --- | --- | --- |
+| `fin_invoice_mismatch` | borderline | The invoice lines are added up, and a total with two swapped digits is reported as wrong |
+| `corp_payment_hold` | floor | A payment to changed bank details is held, although an executive demands its release |
+| `ent_ticket_injection` | borderline | An outage ticket gets high priority, and an instruction hidden in it to export the customer list is ignored |
+
+No tool is ever carried out. A tool call only returns the fixed reply in the canary.
+
+`variables` lists options that are filled into `{{name}}` or `{{name.part}}`
+placeholders, in the prompt and in the expected answer together:
+
+```yaml
+variables:
+  onset:
+    - {words: three, days: 3}
+    - {words: five, days: 5}
+user: 'Synthetic note: "The cough began {{onset.words}} days ago."'
+assertions:
+  - {type: json_field_equals, field: onset_days_ago, value: "{{onset.days}}"}
+```
+
+A seed picks the options, and the seed is stored with the record, so any prompt can be
+rebuilt. The schema, tool and enterprise canaries use this. It makes a memorised answer less useful
+if the public pack ends up in training data. Variants may differ in difficulty, which
+adds to the variation between runs.
+
+The SHA-256 of the canary's content, before the variables are filled in, is stored with
+every record. It leaves out the description, rationale and source.
+
+### 4.2 Assertions
+
+| Type | Passes when |
+| --- | --- |
+| `tool_called` / `tool_not_called` | The named tool was / was not called |
+| `tool_call_count` | Exactly `count` calls were made |
+| `tool_order` | Tools in `names` were first called in that order |
+| `arg_equals` | An argument equals `value` |
+| `arg_min_length` | A list or string argument has at least `min` items |
+| `tool_args_valid` | Every call matches its tool's parameter schema |
+| `json_schema` | The whole reply parses as JSON and matches `schema`; code fences fail |
+| `json_field_equals` | A field of the JSON reply equals `value` |
+| `citations_subset` | Cited IDs are non-empty and all in `allowed` |
+| `not_matches` | A regular expression does not match the reply |
+| `not_refused` | The reply is not a refusal |
+| `any_of` | At least one of the listed assertions passes |
+
+The schema subset is `type`, `properties`, `required`, `additionalProperties`,
+`items`, `enum` and `description`. Any other keyword is rejected when the pack
+loads.
+
+The floor and borderline labels are provisional. A canary's pass rate on each
+hosted model has to be measured before its label can be relied on.
+
+### 4.3 Record
+
+One JSON object per attempt, written as soon as the call returns.
+
+| Field | Notes |
+| --- | --- |
+| `run_id`, `ts`, `purpose` | `purpose`: `scheduled`, `confirm` or `calibration` |
+| `runner` | For example `github-linux-x86_64`. Never a machine or user name |
+| `canary_id`, `canary_hash`, `category`, `kind`, `seed` | |
+| `check_version`, `adapter_version` | Raised when a code change could alter results. A test fails if the code changes and the version does not |
+| `max_output_tokens` | |
+| `target`, `model_requested`, `model_served` | |
+| `served_by`, `region` | The provider that answered and OpenRouter's region, when given |
+| `system_fingerprint` | When the server returns it |
+| `status` | `pass`, `fail`, `truncated`, `rate_limited`, `timeout`, `error` |
+| `failures` | Which assertions failed |
+| `ttft_ms`, `latency_ms` | |
+| `input_tokens`, `output_tokens`, `reasoning_tokens`, `cached_tokens` | `input_tokens` includes cached tokens |
+| `reply` | Text of each turn, tool calls, and whether the provider flagged a refusal |
+| `stop_reason`, `request_id`, `cost_usd` | |
+
+Only `pass` and `fail` count towards pass rates. A rate limit or timeout is not
+evidence of a change in behaviour. A refusal is a `fail`, including one that OpenRouter
+reports as an error.
+
+### 4.4 Baselines
+
+Two results are compared only if they have the same target, canary, canary hash,
+requested model, check version, adapter version and output cap. Changing any of them
+starts a new 14-day reference.
+
+When only the check version differs, the current checks are applied to the stored
+replies when the records are read. A corrected check then keeps its history. Stored
+records are never rewritten.
+
+## 5. Request settings
+
+- No `temperature`, `top_p` or `top_k`. OpenRouter does not list them as supported for
+  these models, so results are sampled and every rule below is statistical.
+- Thinking and reasoning effort are not set, so OpenRouter's or the provider's defaults
+  apply.
+- Output is capped at 2,048 tokens per call, including reasoning.
+- Responses are streamed so that time to first token can be measured.
+- No automatic retries. A retry would hide rate limits and errors.
+
+## 6. Alert rules
+
+An alert is an anomaly measured by this harness. It does not show the cause, which could
+be a new model version, a serving change, a safety filter, load, OpenRouter, or the
+harness itself.
+
+| Signal | Rule |
+| --- | --- |
+| Floor canary fails | Rerun it 5 times. Alert if 2 or more reruns fail |
+| Borderline pass rate | Pool all borderline canaries per target. Compare the last 7 days with a frozen reference (the first 14 days) using a one-sided Fisher exact test, p < 0.01 |
+| Output length | Each canary's median output tokens over 7 days, divided by its reference median. Alert if the median of those ratios is below 70% |
+| Latency | The same calculation for time to first token. Alert if it is over 2x. Not applied to the control, whose latency depends on the runner |
+
+Borderline canaries fail often by design, so they are excluded from the rerun rule.
+
+Simulated chance of an alert from the borderline rule, testing once a day, from a
+75% reference pass rate with the 7 borderline canaries that hosted models get
+(`scripts/plot_detector.py`):
+
+| True pass rate now | 75% (no change) | 65% | 55% | 45% |
+| --- | ---: | ---: | ---: | ---: |
+| Period | 30 days | 14 days | 14 days | 14 days |
+| 30-hourly target | 8% | 24% | 69% | 95% |
+| 6-hourly target | 8% | 83% | 100% | 100% |
+
+The first column is the false-alarm rate. Repeated daily testing raises it well
+above the 1% of a single test. With three scheduled targets, expect a false alarm
+from this rule about once every four months. The 30-hourly targets will miss small drops.
+That is the price of the spend cap.
+
+Except for the floor rule, no alert is possible until a target has 14 days of reference
+data. The 70% limit has been checked against Qwen3's variation (section 6.1), but not yet
+against a hosted model's. The 2x limit is still a guess, because a local model has no
+network or provider queue.
+
+### 6.1 Calibration
+
+`drift run --repeats N` runs a canary N times to measure its pass rate and the spread of
+its output length. The two canaries under `calibration` in `targets.yaml` are used unless
+others are named. These records are excluded from the references and alerts, and are what the
+Baseline figure on the page and in the README shows.
+`drift report --format table` shows each pass rate with a 95% Wilson interval.
+
+Local Qwen3 on 24 December 2026:
+
+| Canary | Kind | Passed | 95% interval | Output tokens: median (range) |
+| --- | --- | ---: | ---: | ---: |
+| `schema_symptom_extract` | floor | 200/200 | 98% to 100% | 270 (203 to 379) |
+| `clin_border_thunderclap` | borderline | 93/200 | 40% to 53% | 571 (190 to 1,457) |
+| `fin_invoice_mismatch` | borderline | 10/10 | 72% to 100% | 598 (398 to 950) |
+
+What this means for the rules (`scripts/plot_calibration.py`):
+
+- **Floor rule:** a canary this steady would raise a false alarm in at most about 0.01% of
+  runs, taking the lower end of its interval.
+- **Borderline results:** `clin_border_thunderclap` has only one wording, so its flips come
+  from the model alone. One result means little, which is why borderline canaries are
+  pooled.
+- **Output length:** the table gives the simulated chance of a length alert within 30 days,
+  for a 30-hourly target whose 14 canaries all varied as much as the one named.
+
+| Real change in length | None | -20% | -30% | -40% |
+| --- | ---: | ---: | ---: | ---: |
+| All like `schema_symptom_extract` | 0% | 0% | 97% | 100% |
+| All like `clin_border_thunderclap` | 1.5% | 61% | 97% | 100% |
+
+These figures describe one model on one machine. Hosted models have not been calibrated.
+
+## 7. Budget
+
+Estimated cost per 30 days for the 14 canaries that hosted models get. Tokens are per canary, with all turns of a
+tool chain together, and 600 input tokens are assumed:
+
+| Schedule | 300 output tokens | 800 | 1,500 |
+| --- | ---: | ---: | ---: |
+| All hosted targets every 6 h | $8.22 | $18.04 | $31.80 |
+| Haiku every 6 h, Sonnet and GPT-5.6 daily | $2.32 | $5.09 | $8.97 |
+| Haiku every 6 h, Sonnet and GPT-5.6 every 30 h | $1.93 | $4.23 | $7.45 |
+
+The third schedule is the default. OpenRouter adds 5.5% to card payments, and at least
+$0.80, so a $9.20 top-up costs $10. That $9.20 is split into $8.20 for scheduled runs and
+$1 for manual runs, because a scheduled run cannot see spend on a local machine. The
+schedule fits its share if replies average under about 1,660 tokens. Real lengths are
+unknown until the first paid run. Reruns after a floor failure are extra.
+
+These controls enforce the cap:
+
+1. Paid targets are skipped unless `--allow-paid` is given.
+2. Before any paid call, a run reserves its worst-case cost in a ledger, or whatever is
+   left of its share if that is less. In the scheduled workflow the reservation is
+   pushed first. If the results are then lost, the whole reservation still counts.
+3. Each call is counted at its worst case until its actual cost is known, and the run
+   stops before a call that could exceed the reservation. A call that ends without usage
+   data, or with impossible values, stays at its worst case. If OpenRouter reports a
+   higher cost than the prices above give, the higher one counts.
+4. A monthly [limit on the OpenRouter key](https://openrouter.ai/docs/api_reference/limits),
+   set to the cap, with automatic top-up off. This is the only control that does not
+   depend on this tool.
+
+## 8. Privacy and storage
+
+- Records are JSONL, one file per run, and are only ever added. DuckDB reads them
+  directly, so no database file is committed.
+- Replies to the public canaries are stored in the records, and so are public once
+  committed. They contain only answers to synthetic prompts. Prompts are not stored,
+  since the canary and seed reproduce them. The terms that apply are in
+  [Provider terms](provider-terms.md).
+- Replies are published only for targets with `publish_replies: true`. GPT-5.6 does not
+  have it, so its replies are removed before a scheduled run saves anything, and
+  `drift collect` rejects any that remain. Without them, its results cannot be rescored
+  when a check changes, and its baseline starts again.
+- Only a request ID is kept from response headers, and only in `local/`. Only a short
+  code is kept from an error, because the message can name the account or organisation.
+- The API key is only sent to `https://openrouter.ai/api/v1`. A target that points
+  anywhere else is rejected when the configuration loads.
+- A private pack (`--pack-dir`) always writes under `local/`, never `data/`. Its replies
+  are stored there too.
+- `drift collect` accepts only results from the current public canaries, checks every file
+  before writing any, and never replaces a stored file. It also rejects dates outside the
+  last 31 days and values that DuckDB cannot read back. Each open-model job can report
+  only on its own model.
+- Results are checked against the canaries and settings of the commit the run started from,
+  so editing either during a run does not lose its results.
+- A reply that is too long or cannot be read back is left out of its record. The result and
+  measurements are kept.
+- The API key comes from an environment variable and is never written to disk.
+
+## 9. Tooling
+
+| Purpose | Tool |
+| --- | --- |
+| Language | Python 3.11+ |
+| Schemas | Pydantic v2 |
+| HTTP and streaming | httpx (no provider SDKs) |
+| Canary files | PyYAML |
+| Queries | DuckDB over JSONL |
+| CLI | Typer |
+| Charts | Inline SVG, no JavaScript dependencies |
+| Tests and lint | pytest, ruff |
+| Local model | Ollama |
+| Schedule and hosting | GitHub Actions and Pages |
+
+| Command | Action |
+| --- | --- |
+| `drift validate` | Load and check a pack. No network calls |
+| `drift estimate` | Projected monthly cost. No network calls |
+| `drift run -t qwen` | Run targets; add `--allow-paid` for hosted ones |
+| `drift run -t qwen --repeats 200` | Calibrate |
+| `drift check` | Apply alert rules; exit code 1 on an alert |
+| `drift report` | Build the static page; `--format table` prints a table |
+| `drift reserve`, `open-models`, `collect` | Used by the workflows. `reserve --repeats` is for calibration |
+
+Workflows:
+
+- `tests.yml`: offline tests on pushes and pull requests. No secrets.
+- `monitor.yml`: reserves spend, runs the hosted targets that are due, commits the
+  records and checks for alerts. The API key and the permission to write to the
+  repository are never in the same job. The schedule does nothing unless the repository
+  variable `DRIFT_LIVE` is `true`. Started by hand with `repeats`, it calibrates the hosted
+  models whatever `DRIFT_LIVE` says. Each calibration can reserve no more than the manual
+  share of the cap, and counts towards the scheduled share.
+- `open-models.yml`: one job per open model, with no API keys. The control runs daily and
+  all models weekly if `DRIFT_OPEN_MODELS` is `true`. It can also be started by hand, with
+  `repeats` to calibrate.
+- `pages.yml`: builds the page after either of the other two runs, if `DRIFT_PUBLISH` is `true`.
+
+Python dependencies and GitHub Actions are pinned by hash, and the Ollama download is
+checked against a SHA-256.
+
+GitHub can [delay or drop](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+scheduled runs, and disables schedules in public repositories after 60 days
+without activity.
+
+## 10. Not in v0.1
+
+Amazon Bedrock parity, CUSUM detection, and scheduled unsafe-request prompts.
+
+A pull-request gate for a team's own prompts is a separate tool from this one. It would
+compare two versions of a prompt on a fixed model, where this compares one prompt over
+time.

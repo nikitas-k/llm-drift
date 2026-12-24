@@ -1,0 +1,104 @@
+name: monitor
+
+# Spends money. The schedule does nothing unless the repository variable DRIFT_LIVE is
+# "true". A calibration is started by hand with `repeats`, and does not need the variable.
+#
+# The API keys and the write token are never in the same job. Spend is reserved and
+# pushed before any call, so lost results can only make the recorded spend too high.
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      repeats:
+        description: Calibrate every paid model with this many runs per calibration canary.
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: monitor
+  cancel-in-progress: false
+
+jobs:
+  reserve:
+    if: >-
+      github.ref == 'refs/heads/main' && (vars.DRIFT_LIVE == 'true' ||
+      (github.event_name == 'workflow_dispatch' && inputs.repeats != ''))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      id: ${{ steps.reserve.outputs.id }}
+      commit: ${{ steps.push.outputs.commit }}
+      attempt: ${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - id: reserve
+        env:
+          REPEATS: ${{ inputs.repeats }}
+        run: |
+          id=$(drift reserve ${REPEATS:+--repeats "$REPEATS"})
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      - id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          scripts/push_data.sh "Reserve monitor spend"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  run:
+    needs: reserve
+    # The attempt check stops "re-run failed jobs" from spending one reservation twice.
+    if: needs.reserve.outputs.id != '' && needs.reserve.outputs.attempt == github.run_attempt
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ needs.reserve.outputs.commit }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Run canaries
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          RESERVATION: ${{ needs.reserve.outputs.id }}
+        run: drift run --reservation "$RESERVATION" --allow-paid --out out
+      - if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: monitor
+          path: out
+          retention-days: 30
+
+  save:
+    needs: [reserve, run]
+    if: ${{ !cancelled() && needs.run.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          # The run's own commit, so that a canary edited since then does not reject its results.
+          ref: ${{ needs.reserve.outputs.commit }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: monitor
+          path: incoming
+      - run: drift collect incoming
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/push_data.sh "Record monitor run"
+      - name: Check for alerts
+        run: drift check

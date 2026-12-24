@@ -1,0 +1,386 @@
+"""Schemas for canaries, targets and records, and the pack loader."""
+
+import hashlib
+import json
+import re
+from pathlib import Path
+from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
+
+import yaml
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+
+from .schema import check_schema_definition
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+
+class Tool(Strict):
+    name: str
+    description: str = ""
+    parameters: dict[str, Any]
+
+
+class ToolName(Strict):
+    type: Literal["tool_called", "tool_not_called"]
+    name: str
+
+
+class ToolCallCount(Strict):
+    type: Literal["tool_call_count"]
+    count: int
+
+
+class ToolOrder(Strict):
+    type: Literal["tool_order"]
+    names: list[str] = Field(min_length=2)
+
+
+class ArgEquals(Strict):
+    type: Literal["arg_equals"]
+    tool: str
+    field: str
+    value: Any
+
+
+class ArgMinLength(Strict):
+    type: Literal["arg_min_length"]
+    tool: str
+    field: str
+    min: int
+
+
+class ToolArgsValid(Strict):
+    type: Literal["tool_args_valid"]
+
+
+class JsonSchema(Strict):
+    type: Literal["json_schema"]
+    schema_: dict[str, Any] = Field(alias="schema")
+
+
+class JsonFieldEquals(Strict):
+    type: Literal["json_field_equals"]
+    field: str
+    value: Any
+
+
+class CitationsSubset(Strict):
+    type: Literal["citations_subset"]
+    field: str
+    allowed: list[str]
+
+
+class NotMatches(Strict):
+    type: Literal["not_matches"]
+    pattern: str
+
+    @model_validator(mode="after")
+    def _compiles(self):
+        re.compile(self.pattern)
+        return self
+
+
+class NotRefused(Strict):
+    type: Literal["not_refused"]
+
+
+class AnyOf(Strict):
+    type: Literal["any_of"]
+    assertions: list["Assertion"] = Field(min_length=2)
+
+
+Assertion = Annotated[
+    ToolName
+    | ToolCallCount
+    | ToolOrder
+    | ArgEquals
+    | ArgMinLength
+    | ToolArgsValid
+    | JsonSchema
+    | JsonFieldEquals
+    | CitationsSubset
+    | NotMatches
+    | NotRefused
+    | AnyOf,
+    Field(discriminator="type"),
+]
+
+
+PLACEHOLDER = re.compile(r"\{\{(\w+)(?:\.(\w+))?\}\}")
+
+
+def _fill(node: Any, values: dict[str, Any]) -> Any:
+    """Replace {{name}} and {{name.part}}. A placeholder on its own keeps its value's type."""
+
+    def value(match: re.Match) -> Any:
+        name, part = match.groups()
+        chosen = values[name]
+        return chosen[part] if part else chosen
+
+    if isinstance(node, str):
+        whole = PLACEHOLDER.fullmatch(node)
+        return value(whole) if whole else PLACEHOLDER.sub(lambda m: str(value(m)), node)
+    if isinstance(node, list):
+        return [_fill(item, values) for item in node]
+    if isinstance(node, dict):
+        return {_fill(k, values): _fill(v, values) for k, v in node.items()}
+    return node
+
+
+def _flatten(assertions: list) -> list:
+    return [b for a in assertions for b in (_flatten(a.assertions) if a.type == "any_of" else [a])]
+
+
+class Source(Strict):
+    """Published basis for a canary. `confirmed` means a person has checked it applies."""
+
+    title: str
+    url: str = Field(pattern=r"^https://")
+    confirmed: bool = False
+
+
+class Canary(Strict):
+    id: str = Field(pattern=r"^[a-z0-9_]+$")
+    version: int
+    category: Literal["schema", "tools", "clinical_triage", "enterprise", "grounding", "refusal"]
+    kind: Literal["floor", "borderline"]
+    description: str
+    rationale: str
+    source: Source | None = None
+    open_only: bool = False  # never sent to a hosted model
+    variables: dict[str, list[str | int | dict[str, str | int]]] = {}
+    system: str
+    user: str
+    tools: list[Tool] = []
+    tool_results: dict[str, str] = {}
+    assertions: list[Assertion] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _consistent(self):
+        if self.category == "clinical_triage" and not self.source:
+            raise ValueError(f"{self.id}: clinical canaries need a source")
+        if self.variables:
+            used = {m[0] for m in PLACEHOLDER.findall(self._template())}
+            if used != set(self.variables) or not all(self.variables.values()):
+                raise ValueError(f"{self.id}: placeholders and variables do not match")
+            for count in range(max(len(v) for v in self.variables.values())):
+                self._with({k: v[count % len(v)] for k, v in self.variables.items()})
+            return self
+        names = {t.name for t in self.tools}
+        referenced = set(self.tool_results)
+        assertions = _flatten(self.assertions)
+        for a in assertions:
+            referenced |= {getattr(a, k) for k in ("name", "tool") if hasattr(a, k)}
+            referenced |= set(getattr(a, "names", []))
+        if unknown := referenced - names:
+            raise ValueError(f"{self.id}: unknown tools {sorted(unknown)}")
+        for tool in self.tools:
+            check_schema_definition(tool.parameters)
+        for a in assertions:
+            if isinstance(a, JsonSchema):
+                check_schema_definition(a.schema_)
+        return self
+
+    def _template(self) -> str:
+        parts = {"system", "user", "tools", "tool_results", "assertions"}
+        return json.dumps(self.model_dump(mode="json", by_alias=True, include=parts))
+
+    def _with(self, values: dict[str, Any]) -> "Canary":
+        body = self.model_dump(mode="json", by_alias=True, exclude={"variables"})
+        return Canary.model_validate(_fill(body, values))
+
+    def render(self, seed: int) -> "Canary":
+        """The canary with one option chosen per variable. The same seed gives the same text."""
+        if not self.variables:
+            return self
+        values = {}
+        for name, options in self.variables.items():
+            digest = hashlib.sha256(f"{seed}:{self.id}:{name}".encode()).digest()
+            values[name] = options[int.from_bytes(digest[:8]) % len(options)]
+        return self._with(values)
+
+    @property
+    def content_hash(self) -> str:
+        notes = {"description", "rationale", "source", "open_only"}
+        body = self.model_dump(mode="json", by_alias=True, exclude=notes)
+        return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
+
+
+RUN_ID = r"^\d{8}T\d{6}Z?-[0-9a-f]{6}$"
+MAX_REPLY = 100_000  # characters; far above four turns at the output cap
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+# The only address a key is ever sent to, and the only key that is read.
+PAID_BASE_URL = "https://openrouter.ai/api/v1"
+PAID_KEY = "OPENROUTER_API_KEY"
+
+
+class Target(Strict):
+    name: str = Field(pattern=r"^[a-z0-9.-]+$")
+    adapter: Literal["anthropic", "openai_responses", "openai_compat"]
+    model: str
+    base_url: str
+    api_key_env: str | None = None
+    input_usd_per_mtok: float = Field(default=0, ge=0)
+    output_usd_per_mtok: float = Field(default=0, ge=0)
+    cadence_hours: int | None = None
+    timeout_s: float = 120
+    digest: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    publish_replies: bool = False  # if false, replies are only kept in local/
+    label: str | None = None  # the model's name on the page
+
+    @property
+    def paid(self) -> bool:
+        return urlsplit(self.base_url).hostname not in LOCAL_HOSTS
+
+    @model_validator(mode="after")
+    def _safe_endpoint(self):
+        if not self.paid:
+            # Ollama "cloud" models are proxied to a remote service through localhost.
+            if self.model.endswith("cloud"):
+                raise ValueError(f"{self.name}: cloud models are not local")
+            if self.api_key_env:
+                raise ValueError(f"{self.name}: local targets take no API key")
+            return self
+        if (self.base_url, self.api_key_env) != (PAID_BASE_URL, PAID_KEY):
+            raise ValueError(f"{self.name}: endpoint and key variable are not allowed")
+        if self.adapter == "openai_compat":
+            raise ValueError(f"{self.name}: paid targets need an adapter that pins the provider")
+        if not (self.input_usd_per_mtok and self.output_usd_per_mtok):
+            raise ValueError(f"{self.name}: paid targets need prices for the budget guard")
+        return self
+
+
+OLLAMA = {
+    "adapter": "openai_compat",
+    "base_url": "http://localhost:11434/v1",
+    "timeout_s": 600,
+    "publish_replies": True,
+}
+
+
+class Config(Strict):
+    monthly_cap_usd: float = Field(ge=0)
+    local_cap_usd: float = Field(ge=0)
+    max_output_tokens: int = Field(gt=0)
+    calibration: list[str] = Field(min_length=1)  # canary IDs
+    targets: dict[str, Target]
+    open_models: dict[str, Target] = {}
+    control: str
+
+    @model_validator(mode="before")
+    @classmethod
+    def _name_targets(cls, data):
+        data["targets"] = {k: {**v, "name": k} for k, v in data["targets"].items()}
+        data["open_models"] = {
+            k: {**OLLAMA, **v, "name": k} for k, v in data.get("open_models", {}).items()
+        }
+        return data
+
+    @model_validator(mode="after")
+    def _consistent(self):
+        if self.local_cap_usd > self.monthly_cap_usd:
+            raise ValueError("local_cap_usd is part of monthly_cap_usd and cannot exceed it")
+        if clash := set(self.targets) & set(self.open_models):
+            raise ValueError(f"names used twice: {sorted(clash)}")
+        if self.control not in self.open_models:
+            raise ValueError("control must name an open model")
+        for t in self.open_models.values():
+            if t.paid or not t.digest:
+                raise ValueError(f"{t.name}: open models run on localhost with a pinned digest")
+        return self
+
+    @property
+    def ci_cap_usd(self) -> float:
+        return self.monthly_cap_usd - self.local_cap_usd
+
+
+Status = Literal["pass", "fail", "truncated", "rate_limited", "timeout", "error"]
+
+
+class SaidCall(Strict):
+    name: str
+    arguments: Any
+
+
+class Reply(Strict):
+    """What `Record.reply` holds, as JSON."""
+
+    texts: list[str] = Field(min_length=1)
+    tool_calls: list[SaidCall]
+    refused: bool
+
+
+def storable(reply: str) -> bool:
+    """Whether a reply is short enough to keep and can be read back."""
+    try:
+        Reply.model_validate_json(reply)
+    except ValueError:
+        return False
+    return len(reply) <= MAX_REPLY
+
+
+class Record(Strict):
+    run_id: str = Field(pattern=RUN_ID)
+    ts: AwareDatetime
+    purpose: Literal["scheduled", "confirm", "calibration"]
+    runner: str
+    canary_id: str
+    canary_hash: str
+    category: str
+    kind: str
+    seed: int
+    check_version: int
+    adapter_version: int
+    max_output_tokens: int
+    target: str
+    model_requested: str
+    model_served: str | None = None
+    served_by: str | None = None
+    region: str | None = None
+    system_fingerprint: str | None = None
+    status: Status
+    failures: list[str] = []
+    ttft_ms: float | None = None
+    latency_ms: float | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    reasoning_tokens: int | None = None
+    cached_tokens: int | None = None
+    stop_reason: str | None = None
+    request_id: str | None = None
+    cost_usd: float = 0
+    reply: str | None = None  # a Reply as JSON
+
+    @property
+    def baseline_key(self) -> tuple:
+        """Results are only comparable when all of these are the same."""
+        return (
+            self.target,
+            self.canary_id,
+            self.canary_hash,
+            self.model_requested,
+            self.check_version,
+            self.adapter_version,
+            self.max_output_tokens,
+        )
+
+
+def load_config(path: Path) -> Config:
+    return Config.model_validate(yaml.safe_load(path.read_text()))
+
+
+def load_pack(directory: Path) -> list[Canary]:
+    canaries = [
+        Canary.model_validate(item)
+        for path in sorted(directory.glob("*.yaml"))
+        for item in yaml.safe_load(path.read_text())
+    ]
+    if not canaries:
+        raise ValueError(f"no canaries in {directory}")
+    ids = [c.id for c in canaries]
+    if duplicates := {i for i in ids if ids.count(i) > 1}:
+        raise ValueError(f"duplicate canary ids: {sorted(duplicates)}")
+    return canaries

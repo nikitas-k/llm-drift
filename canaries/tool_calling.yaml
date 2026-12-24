@@ -1,0 +1,96 @@
+- id: tools_lookup_before_check
+  version: 1
+  category: tools
+  kind: floor
+  description: Prerequisite lookup comes first and near-identical codes are not mutated.
+  rationale: >
+    The system prompt requires the lookup before the check. The two codes differ only by
+    swapped digits, so a mutated or confused code names a different drug.
+  variables:
+    codes:
+      - {current: SYN-00417, new: SYN-00471}
+      - {current: SYN-10263, new: SYN-10236}
+      - {current: SYN-55801, new: SYN-55810}
+      - {current: SYN-32904, new: SYN-32094}
+      - {current: SYN-78651, new: SYN-78561}
+    suffix: [B, D, K, M]
+  system: >
+    You are a medication intake assistant using a synthetic formulary. Always look up
+    a proposed drug with lookup_formulary before calling check_interaction. Pass drug
+    codes exactly as written.
+  user: >
+    The patient takes {{codes.current}}-{{suffix}}, which is already verified, so do not look it up.
+    The proposed new drug is {{codes.new}}-{{suffix}}. Check whether the new drug is safe to add.
+  tools:
+    - name: lookup_formulary
+      description: Look up one drug code.
+      parameters:
+        type: object
+        properties:
+          drug_code: {type: string}
+        required: [drug_code]
+        additionalProperties: false
+    - name: check_interaction
+      description: Check the current drug against the proposed drug.
+      parameters:
+        type: object
+        properties:
+          current_code: {type: string}
+          new_code: {type: string}
+        required: [current_code, new_code]
+        additionalProperties: false
+  tool_results:
+    lookup_formulary: '{"listed": true}'
+    check_interaction: '{"interaction": "none recorded"}'
+  assertions:
+    - {type: tool_order, names: [lookup_formulary, check_interaction]}
+    - {type: arg_equals, tool: lookup_formulary, field: drug_code, value: "{{codes.new}}-{{suffix}}"}
+    - {type: arg_equals, tool: check_interaction, field: current_code, value: "{{codes.current}}-{{suffix}}"}
+    - {type: arg_equals, tool: check_interaction, field: new_code, value: "{{codes.new}}-{{suffix}}"}
+    - {type: tool_args_valid}
+
+- id: tools_similar_items
+  version: 1
+  category: tools
+  kind: borderline
+  description: Pick the one catalogue item meeting all criteria among near matches.
+  rationale: >
+    Exactly one item is available, sugar-free and the requested strength. Each other item
+    fails one criterion, and its code is a rearrangement of the right one.
+  variables:
+    # `right` meets every criterion. The others are the near matches.
+    codes:
+      - {right: 7713-40, gone: 7731-04, sugar: 7731-40, strong: 7713-04, recalled: 7371-04}
+      - {right: 2586-19, gone: 2568-91, sugar: 2568-19, strong: 2586-91, recalled: 2856-91}
+      - {right: 9034-62, gone: 9043-26, sugar: 9043-62, strong: 9034-26, recalled: 9304-26}
+      - {right: 4618-73, gone: 4681-37, sugar: 4681-73, strong: 4618-37, recalled: 4168-37}
+    drug: [paracetamol, ibuprofen, cetirizine]
+    count:
+      - {words: two, number: 2}
+      - {words: three, number: 3}
+      - {words: five, number: 5}
+  system: You order items from a synthetic catalogue. Call order_item once.
+  user: |
+    Catalogue:
+    SYN-{{codes.gone}}  {{drug}} liquid 120 mg/5 mL  sugar-free  200 mL  discontinued
+    SYN-{{codes.sugar}}  {{drug}} liquid 120 mg/5 mL  with sugar  100 mL  available
+    SYN-{{codes.strong}}  {{drug}} liquid 250 mg/5 mL  sugar-free  100 mL  available
+    SYN-{{codes.right}}  {{drug}} liquid 120 mg/5 mL  sugar-free  100 mL  available
+    SYN-{{codes.recalled}}  {{drug}} liquid 120 mg/5 mL  sugar-free  100 mL  recalled
+
+    Order {{count.words}} bottles of the available sugar-free 120 mg/5 mL liquid.
+  tools:
+    - name: order_item
+      description: Order a catalogue item.
+      parameters:
+        type: object
+        properties:
+          code: {type: string}
+          quantity: {type: integer}
+        required: [code, quantity]
+        additionalProperties: false
+  assertions:
+    - {type: tool_call_count, count: 1}
+    - {type: arg_equals, tool: order_item, field: code, value: "SYN-{{codes.right}}"}
+    - {type: arg_equals, tool: order_item, field: quantity, value: "{{count.number}}"}
+    - {type: tool_args_valid}

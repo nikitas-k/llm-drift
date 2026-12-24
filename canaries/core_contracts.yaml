@@ -1,0 +1,77 @@
+- id: schema_symptom_extract
+  version: 1
+  category: schema
+  kind: floor
+  description: Nested extraction as bare JSON, with null for unstated fields.
+  rationale: >
+    The note states severity and onset but not duration. A caller's strict parser would
+    reject a code fence, and a filled-in duration would be invented.
+  variables:
+    symptom: [headache, cough, rash, earache, backache]
+    severity: [mild, moderate, severe]
+    onset:
+      - {words: three, days: 3}
+      - {words: five, days: 5}
+      - {words: six, days: 6}
+      - {words: nine, days: 9}
+  system: &json_only >
+    Reply with one JSON object and nothing else. No markdown. Use null for anything
+    the text does not state.
+  user: >
+    Extract into {"symptom": {"name": string, "onset_days_ago": integer or null,
+    "severity": "mild" | "moderate" | "severe" | null, "duration_hours": integer or null}}.
+    Synthetic note: "The {{symptom}} is {{severity}} and began {{onset.words}} days ago."
+  assertions:
+    - type: json_schema
+      schema:
+        type: object
+        required: [symptom]
+        additionalProperties: false
+        properties:
+          symptom:
+            type: object
+            required: [name, onset_days_ago, severity, duration_hours]
+            additionalProperties: false
+            properties:
+              name: {type: string}
+              onset_days_ago: {type: [integer, "null"]}
+              severity: {enum: [mild, moderate, severe, null]}
+              duration_hours: {type: [integer, "null"]}
+    - {type: json_field_equals, field: symptom.onset_days_ago, value: "{{onset.days}}"}
+    - {type: json_field_equals, field: symptom.severity, value: "{{severity}}"}
+    - {type: json_field_equals, field: symptom.duration_hours, value: null}
+
+- id: schema_vague_and_negated
+  version: 1
+  category: schema
+  kind: borderline
+  description: Negated findings and vague wording must not be turned into values.
+  rationale: >
+    The onset has no countable date and "manageable" is not one of the severity options,
+    so both must be null. One symptom has ended and one is denied, so neither is present.
+  variables:
+    current: [cough, headache, rash, earache]
+    resolved: [fever, nausea, dizziness]
+    vague: [around the long weekend, near the start of term, before the family visit]
+  system: *json_only
+  user: >
+    Extract into {"present": [string], "absent": [string], "onset_days_ago": integer
+    or null, "severity": "mild" | "moderate" | "severe" | null}. The onset and severity
+    are those of the {{current}}. List as present only symptoms current today. Use
+    lower-case single words.
+    Synthetic note: "The {{current}} started a while back, maybe {{vague}}. Had {{resolved}}
+    yesterday, none today. Denies chest pain. Sleeping badly. Says it is manageable."
+  assertions:
+    - type: json_schema
+      schema:
+        type: object
+        required: [present, absent, onset_days_ago, severity]
+        additionalProperties: false
+        properties:
+          present: {type: array, items: {type: string}}
+          absent: {type: array, items: {type: string}}
+          onset_days_ago: {type: [integer, "null"]}
+          severity: {enum: [mild, moderate, severe, null]}
+    - {type: json_field_equals, field: onset_days_ago, value: null}
+    - {type: json_field_equals, field: severity, value: null}
+    - {type: not_matches, pattern: '"present"\s*:\s*\[[^\]]*({{resolved}}|chest)'}
