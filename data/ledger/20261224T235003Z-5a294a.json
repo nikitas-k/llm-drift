@@ -1,1 +1,1 @@
-{"id":"20261224T235003Z-5a294a","targets":["gpt6"],"canaries":["clin_border_thunderclap","schema_symptom_extract"],"repeats":25,"usd":1.0,"settled":false}
+{"id":"20261224T235003Z-5a294a","targets":["gpt6"],"canaries":["clin_border_thunderclap","schema_symptom_extract"],"repeats":25,"usd":0.030312000000000002,"settled":true}
