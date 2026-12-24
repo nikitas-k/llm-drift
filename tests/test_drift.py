@@ -837,6 +837,14 @@ def test_the_baseline_figure_shows_only_calibrations(tmp_path):
     assert (tmp_path / "baseline.svg").read_text() == figure
 
 
+def test_the_page_claims_no_anomalies_only_when_something_is_watched(tmp_path):
+    open_only = report.build([], tmp_path, comparison=history(6), now=NOW).read_text()
+    assert "have not started" in open_only and "136/168" in open_only
+    assert "No anomalies" not in open_only and "No data yet" not in open_only
+    watched = report.build(history(6), tmp_path, now=NOW).read_text()
+    assert "No anomalies" in watched and "<li>" not in watched
+
+
 def test_table_shows_the_interval_for_the_latest_series():
     records = history(6) + [r.model_copy(update={"model_requested": "old"}) for r in history(0)]
     records = [

@@ -284,7 +284,7 @@ def build(
         f"{' (pinned control, dashed)' if t == control else ''}</b>"
         for t in targets
     )
-    items = "".join(f"<li>{escape(str(a))}</li>" for a in alerts) or "<li>None</li>"
+    items = "".join(f"<li>{escape(str(a))}</li>" for a in alerts)
     charts = "".join(
         [
             chart("Floor pass rate", rate("floor"), percent, 1),
@@ -307,13 +307,21 @@ def build(
 <p>How often each model passed two of the canaries when asked again and again. Later results
 are judged against the same model's own past, not against the other models here.</p>
 <img src="baseline.svg" alt="Calibration pass rates by model">"""
-    monitoring = f"""<p>{legend}</p>
-<h2>Anomalies</h2><p>{verdict(alerts, control)}</p><ul>{items}</ul>
-<h2>Last {COMPARISON_DAYS} days</h2>
+    recent = f"""<h2>Last {COMPARISON_DAYS} days</h2>
 <table><tr><th>Target</th><th>Model</th><th>Floor passes</th><th>Borderline passes</th>
-<th>Unscored</th><th>Last run (UTC)</th></tr>{rows}</table>
+<th>Unscored</th><th>Last run (UTC)</th></tr>{rows}</table>"""
+    if targets:
+        monitoring = f"""<p>{legend}</p>
+<h2>Anomalies</h2><p>{verdict(alerts, control)}</p>{f"<ul>{items}</ul>" if items else ""}
+{recent}
+<p>The alerts and charts cover only the hosted models and the control.</p>
 {charts}"""
-    if not (targets or rows):
+    elif rows:
+        monitoring = f"""<h2>Monitoring</h2>
+<p>Scheduled runs of the hosted models have not started, so there is nothing to compare yet.
+The open models below do not raise alerts.</p>
+{recent}"""
+    else:
         monitoring = "<h2>Monitoring</h2><p>Scheduled runs have not started.</p>"
     html = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
