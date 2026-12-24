@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import shutil
 from collections import Counter
 from datetime import UTC, datetime, timedelta
@@ -12,7 +13,7 @@ import pytest
 from pydantic import ValidationError
 from typer.testing import CliRunner
 
-from llm_drift import checks, cli, ledger, report, runner, store
+from llm_drift import checks, cli, ledger, pages, report, runner, store
 from llm_drift.adapters import base
 from llm_drift.checks import evaluate, rescore
 from llm_drift.detector import detect, fisher_lower, verdict, wilson
@@ -832,9 +833,14 @@ def test_the_baseline_figure_shows_only_calibrations(tmp_path):
     assert figure.count("<circle") == 1
     assert report.baseline_figure(scheduled, ["b1"], groups) is None
 
-    page = report.build(runs, tmp_path, now=NOW, figure=figure).read_text()
+    names = {"t": "Model <T>", "u": "U"}
+    results = report.calibration_tables(scheduled + runs + cut_off, ["b1"], names)
+    assert "Model &lt;T&gt;" in results and "22 of 28" in results and "0 of 0" in results
+    assert "60% to 90%" in results
+    assert report.calibration_tables(scheduled, ["b1"], names) == ""
+
+    page = report.build(runs, tmp_path, now=NOW).read_text()
     assert "Scheduled runs have not started" in page and "No anomalies" not in page
-    assert (tmp_path / "baseline.svg").read_text() == figure
 
 
 def test_the_page_opens_with_the_readme_byline_and_what_this_is(tmp_path):
@@ -844,11 +850,45 @@ def test_the_page_opens_with_the_readme_byline_and_what_this_is(tmp_path):
         page.index(s) for s in ("By Nikitas Koussis", "<h2>What this is</h2>", "<h2>What this isn")
     )
     assert byline < first < second
-    assert page.count("<li><b>") == 6 and "**" not in page
+    assert page.count("<li><strong>") == 6 and "**" not in page
     assert 'href="https://github.com/nikitas-k/llm-drift/blob/main/docs/design.md"' in page
     assert "pip install" not in page
     odd = report.build([], tmp_path, now=NOW, readme="# x\n\nBy <me>\n").read_text()
     assert "By &lt;me&gt;" in odd
+
+
+def test_the_site_has_every_page_and_no_dead_links(tmp_path):
+    """Building it also marks every example, and fails if one is not marked as claimed."""
+    result = CliRunner().invoke(cli.app, ["report", "--root", str(ROOT), "--out", str(tmp_path)])
+    assert result.exit_code == 0, result.exception
+    site = {p.name: p.read_text() for p in tmp_path.glob("*.html")}
+    assert set(site) == {"index.html"} | {f"{name}.html" for name in pages.PAGES}
+    for html in site.values():
+        assert all(f'href="{name}"' in html for name in site)
+        assert "OpenAI" not in html
+        for link in re.findall(r'(?:href|src)="([^"]+)"', html):
+            if link.startswith(pages.SOURCE):
+                assert (ROOT / link.removeprefix(pages.SOURCE)).exists(), link
+            elif not link.startswith("https://"):
+                assert (tmp_path / link).exists(), link
+    for canary in CANARIES.values():
+        assert canary.id in site["methods.html"]
+        assert canary.kind == "floor" or canary.id in site["examples.html"]
+
+
+def test_an_example_must_be_marked_as_it_claims():
+    blocks = pages.example_blocks([CANARIES["ground_superseded_section"]], [], {})
+    good = 'ground_superseded_section 1\n{"interval_hours": 4, "citations": ["SYN-6.2"]}'
+    bad = good.replace("4", '"<8>"')
+    assert "✓ Right" in blocks["right"](good)
+    assert "<code>interval_hours</code> is wrong" in blocks["wrong"](bad)
+    assert "&lt;8&gt;" in blocks["wrong"](bad)
+    with pytest.raises(ValueError, match="not wrong"):
+        blocks["wrong"](good)
+    with pytest.raises(ValueError, match="not right"):
+        blocks["right"](bad)
+    with pytest.raises(ValueError, match="no published reply"):
+        blocks["right"]("ground_superseded_section 1 gpt")
 
 
 def test_the_page_claims_no_anomalies_only_when_something_is_watched(tmp_path):

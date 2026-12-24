@@ -86,7 +86,9 @@ llm-drift/
 │   ├── store.py              # JSONL records, queried with DuckDB
 │   ├── ledger.py             # spend reservations
 │   ├── detector.py           # alert rules
-│   └── report.py             # static HTML
+│   ├── report.py             # home page, charts and calibration tables
+│   └── pages.py              # layout and written pages
+├── docs/pages/               # text of the written pages
 ├── data/                     # public records and spend ledger (committed)
 │   └── open/                 # open-model records
 ├── scripts/                  # push helper for the workflows, plots
@@ -294,8 +296,8 @@ varies from day to day.
 
 `drift run --repeats N` runs a canary N times to measure its pass rate and the spread of
 its output length. The two canaries under `calibration` in `targets.yaml` are used unless
-others are named. These records are excluded from the references and alerts, and are what the
-Baseline figure on the page and in the README shows.
+others are named. These records are excluded from the references and alerts. The Baseline
+figure in the README and the Calibration page on the website show them.
 `drift report --format table` shows each pass rate with a 95% Wilson interval.
 
 Results on 24 December 2026. Tokens are the median output, with the range in brackets:
@@ -416,7 +418,8 @@ These controls enforce the cap:
 | Canary files | PyYAML |
 | Queries | DuckDB over JSONL |
 | CLI | Typer |
-| Charts | Inline SVG, no JavaScript dependencies |
+| Charts | SVG, no JavaScript |
+| Written pages | Markdown, through markdown-it-py |
 | Tests and lint | pytest, ruff |
 | Local model | Ollama |
 | Schedule and hosting | GitHub Actions and Pages |
@@ -428,7 +431,7 @@ These controls enforce the cap:
 | `drift run -t qwen` | Run targets; add `--allow-paid` for hosted ones |
 | `drift run -t qwen --repeats 200` | Calibrate |
 | `drift check` | Apply alert rules; exit code 1 on an alert |
-| `drift report` | Build the static page; `--format table` prints a table |
+| `drift report` | Build the website; `--format table` prints a table |
 | `drift reserve`, `open-models`, `collect` | Used by the workflows. `reserve --repeats` is for calibration |
 
 Workflows:
@@ -443,7 +446,9 @@ Workflows:
 - `open-models.yml`: one job per open model, with no API keys. The control runs daily and
   all models weekly if `DRIFT_OPEN_MODELS` is `true`. It can also be started by hand, with
   `repeats` to calibrate.
-- `pages.yml`: builds the page after either of the other two runs, if `DRIFT_PUBLISH` is `true`.
+- `pages.yml`: builds the website after either of the other two runs, if `DRIFT_PUBLISH` is `true`.
+  Example replies come from the public records. The checks mark them again during the build,
+  and it stops if a mark does not match the page.
 
 Python dependencies and GitHub Actions are pinned by hash, and the Ollama download is
 checked against a SHA-256.

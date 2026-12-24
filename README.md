@@ -45,7 +45,8 @@ Qwen2.5 7B sent it to a GP every time, which is at least consistent. Qwen3 chose
 times and a GP the other 107, with the same question and the same weights.
 
 So one failed answer can mean very little, and the alert rules wait for several.
-[Calibration](docs/design.md#61-calibration) has the numbers.
+[Calibration](https://nikitas-k.github.io/llm-drift/calibration.html) has the numbers, and
+[Examples](https://nikitas-k.github.io/llm-drift/examples.html) shows what right and wrong answers look like.
 
 ## Install
 
@@ -126,10 +127,10 @@ gh workflow run monitor.yml -f repeats=25
 
 Add `-f model=sonnet` or `-f canary=schema_symptom_extract` to calibrate only one.
 
-To publish the page as well, set Pages to deploy from GitHub Actions and set
-`DRIFT_PUBLISH` to `true`. The `pages` workflow then rebuilds it after each run. The figure
-above is a copy of the page's `baseline.svg`, and the page takes its byline and "What this..."
-sections from this file.
+To publish the website as well, set Pages to deploy from GitHub Actions and set
+`DRIFT_PUBLISH` to `true`. The `pages` workflow then rebuilds it after each run. The home page
+takes its byline and "What this..." sections from this file, and the other pages are written
+in [docs/pages](docs/pages). The figure above is a copy of the website's `baseline.svg`.
 
 The monthly cap in [targets.yaml](targets.yaml) is split between scheduled runs and
 manual runs. Each run reserves its highest possible cost before it starts and records

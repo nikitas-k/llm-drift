@@ -8,7 +8,7 @@ from typing import Annotated
 
 import typer
 
-from . import ledger, runner, store
+from . import ledger, pages, runner, store
 from . import report as report_module
 from .checks import rescore
 from .detector import detect, verdict
@@ -229,7 +229,7 @@ def report(
     format_: Annotated[Format, typer.Option("--format")] = Format.html,
     pack_dir: PackDir = None,
 ):
-    """Build the static page, or print a table of each canary's results."""
+    """Build the static site, or print a table of each canary's results."""
     records, comparison, control = _records(root, local, pack_dir)
     if format_ is Format.table:
         typer.echo(report_module.table(records + comparison))
@@ -237,20 +237,40 @@ def report(
     destination = out or root / ("local/site" if local else "site")
     config = load_config(root / "targets.yaml")
     readme = root / "README.md"
+    folder = root / pages.FOLDER
     hosted, own = {}, {}
     for t in (config.targets | config.open_models).values():
         (hosted if t.paid else own)[t.name] = t.label or t.name
+    labels = hosted | own
     path = report_module.build(
         records,
         destination,
         comparison,
         control,
-        labels=hosted | own,
-        figure=report_module.baseline_figure(
-            records + comparison, config.calibration, {"Hosted": hosted, "Open models": own}
-        ),
+        labels=labels,
         readme=readme.read_text() if readme.exists() else "",
+        pages=pages.available(folder),
     )
+    canaries, _ = _pack(root, None)
+    everything = records + comparison
+    figure = report_module.baseline_figure(
+        everything, config.calibration, {"Hosted": hosted, "Open models": own}
+    )
+    if figure:
+        (destination / "baseline.svg").write_text(figure)
+
+    def calibration(_: str) -> str:
+        if not figure:
+            return "<p>No calibration results yet.</p>"
+        image = '<img src="baseline.svg" alt="Calibration pass rates by model">'
+        return image + report_module.calibration_tables(everything, config.calibration, labels)
+
+    published = store.load([root / "data", root / "data" / "open"])
+    blocks = pages.example_blocks(canaries, published, labels) | {
+        "calibration": calibration,
+        "canaries": lambda _: pages.canary_table(canaries),
+    }
+    pages.build_pages(folder, destination, blocks)
     typer.echo(f"wrote {path}")
 
 
