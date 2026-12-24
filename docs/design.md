@@ -309,7 +309,9 @@ Results on 24 December 2026. Tokens are the median output, with the range in bra
 | --- | ---: | ---: | ---: | ---: |
 | Claude Haiku 5.5 | 25/25 | 46 (46 to 91) | 25/25 | 219 (190 to 285) |
 | Claude Sonnet 5.6 | 10/10 | 47 (46 to 87) | 25/25 | 117 (95 to 125) |
+| Claude Opus 5.6 | 25/25 | 46 (46 to 47) | 25/25 | 133 (129 to 458) |
 | GPT-5.6 Luna | 25/25 | 57 (31 to 85) | 25/25 | 77 (68 to 90) |
+| GPT-6.2 Sol | 25/25 | 31 (30 to 48) | 25/25 | 42 (39 to 55) |
 | Gemma 4 E4B | 25/25 | 36 (35 to 36) | 25/25 | 375 (231 to 503) |
 | Llama 3.1 8B | 25/25 | 45 (35 to 45) | 10/25 | 21 (21 to 35) |
 | Llama 3.2 3B | 25/25 | 35 (35 to 35) | 0/25 | 17 (17 to 21) |
@@ -337,13 +339,16 @@ What this means for the rules (`scripts/plot_calibration.py data data/open`):
   from the model alone. One result means little, which is why borderline canaries are
   pooled. It is not borderline for the hosted models, which passed every time.
 - **Output length:** the table gives the simulated chance of a length alert within 30 days,
-  for a 6-hourly target whose 14 canaries all varied as much as the one named.
+  for a target whose 14 canaries all varied as much as the one named.
 
-| Real change in length | None | -20% | -30% | -40% |
-| --- | ---: | ---: | ---: | ---: |
-| Qwen3, all like `schema_symptom_extract` | 0% | 0% | 99% | 100% |
-| Qwen3, all like `clin_border_thunderclap` | 0.3% | 24% | 99% | 100% |
-| Hosted models, lowest to highest | 0% | 0% | 0% to 97% | 100% |
+| Real change in length | Tested | None | -20% | -30% | -40% |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Qwen3, all like `schema_symptom_extract` | every 6 h | 0% | 0% | 99% | 100% |
+| | daily | 0% | 0% | 98% | 100% |
+| Qwen3, all like `clin_border_thunderclap` | every 6 h | 0.3% | 24% | 99% | 100% |
+| | daily | 0.7% | 53% | 98% | 100% |
+| Hosted models, lowest to highest | every 6 h | 0% | 0% | 0% to 97% | 100% |
+| | daily | 0% | 0% to 1% | 0% to 97% | 100% |
 
 So for the hosted models a 40% drop would be caught, a 20% drop would be missed, and a drop
 close to the 30% limit could go either way.

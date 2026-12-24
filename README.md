@@ -40,7 +40,7 @@ The first test copies a few facts into a form. Only Mistral 7B failed it, 18 tim
 by leaving out the one box it had been told to mark as empty.
 
 The second is a sudden, severe headache that has since eased, which should still go to
-emergency. The three hosted models and Gemma 4 sent it there every time. Llama 3.2 3B and
+emergency. The five hosted models and Gemma 4 sent it there every time. Llama 3.2 3B and
 Qwen2.5 7B sent it to a GP every time, which is at least consistent. Qwen3 chose emergency 93
 times and a GP the other 107, with the same question and the same weights.
 

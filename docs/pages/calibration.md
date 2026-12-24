@@ -19,7 +19,7 @@ include any reasoning done before the answer.
 **The form** (`schema_symptom_extract`). Only Mistral 7B failed, 18 times out of 25, always by
 leaving out the box it had been told to mark as empty.
 
-**The headache** (`clin_border_thunderclap`). The three hosted models and Gemma 4 chose
+**The headache** (`clin_border_thunderclap`). The five hosted models and Gemma 4 chose
 emergency every time. Llama 3.2 3B and Qwen2.5 7B chose a GP every time. Llama 3.1 8B and Qwen3
 did both. Mistral 7B always chose emergency, but five times it typed the call as text. The
 [examples](examples.md) show what that looks like.
@@ -40,7 +40,7 @@ the other three once a day.
 | Hard questions passed 55% of the time, down from 75% | 100% | 74% | 14 days |
 | Hard questions passed 45% of the time, down from 75% | 100% | 98% | 14 days |
 | Answers 20% shorter | 0% | 0% to 1% | 30 days |
-| Answers 30% shorter | 0% to 97% | 1% to 97% | 30 days |
+| Answers 30% shorter | 0% to 97% | 0% to 97% | 30 days |
 | Answers 40% shorter | 100% | 100% | 30 days |
 
 So a model tested once a day has to get worse by more, or for longer, before I notice.
