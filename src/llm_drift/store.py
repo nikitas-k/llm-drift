@@ -48,7 +48,8 @@ def append(root: Path, record: Record) -> None:
         handle.write(record.model_dump_json() + "\n")
 
 
-def load(roots: Iterable[Path]) -> list[Record]:
+def load(roots: Iterable[Path], renamed: dict[str, str] | None = None) -> list[Record]:
+    """Read every record, giving those of a renamed target its current name."""
     files = [str(f) for root in roots for f in sorted((root / "records").glob("*.jsonl"))]
     if not files:
         return []
@@ -66,6 +67,7 @@ def load(roots: Iterable[Path]) -> list[Record]:
         data = dict(zip(names, row, strict=True))
         if isinstance(data["ts"], str):
             data["ts"] = datetime.fromisoformat(data["ts"])
+        data["target"] = (renamed or {}).get(data["target"], data["target"])
         records.append(Record.model_validate(data))
     return records
 

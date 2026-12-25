@@ -18,7 +18,7 @@ from llm_drift.models import Record
 START = datetime(2027, 1, 1, tzinfo=UTC)
 # Hosted models get seven of the eight borderline canaries.
 CANARIES, DAYS, DROP_DAY, BASE = 7, 56, 35, 0.75
-SCHEDULES = {"daily target": 24, "6-hourly target": 6}
+SCHEDULES = {"daily target": 24, "12-hourly target": 12, "6-hourly target": 6}
 
 
 def simulate(every_h: int, after: float, seed: int, days: int = DAYS) -> list[list[bool]]:
@@ -72,7 +72,7 @@ def alert_chance(every_h: int, after: float, first: int, last: int, sims: int = 
 
 
 def main() -> None:
-    figure, axes = plt.subplots(3, 1, figsize=(10, 11))
+    figure, axes = plt.subplots(len(SCHEDULES) + 1, 1, figsize=(10, 14))
     for axis, (name, every_h) in zip(axes, SCHEDULES.items(), strict=False):
         results = simulate(every_h, 0.45, seed=3)
         data = records(results)
@@ -93,26 +93,26 @@ def main() -> None:
         axis.legend(fontsize=8, loc="lower left")
 
     drops = [0.75, 0.65, 0.55, 0.45]
-    width = 0.35
+    width = 0.8 / len(SCHEDULES)
     for offset, (name, every_h) in enumerate(SCHEDULES.items()):
         chances = [
             alert_chance(every_h, after, *((21, 50) if after == BASE else (35, 48)))
             for after in drops
         ]
         print(name, dict(zip(drops, chances, strict=True)))
-        bars = axes[2].bar(
+        bars = axes[-1].bar(
             [i + offset * width for i in range(len(drops))], chances, width, label=name
         )
-        axes[2].bar_label(bars, labels=[f"{c:.0%}" for c in chances], fontsize=8)
-    axes[2].set_xticks(
-        [i + width / 2 for i in range(len(drops))],
+        axes[-1].bar_label(bars, labels=[f"{c:.0%}" for c in chances], fontsize=8)
+    axes[-1].set_xticks(
+        [i + width * (len(SCHEDULES) - 1) / 2 for i in range(len(drops))],
         [
             "no change\n(false alarm in 30 days)",
             *[f"to {d:.0%}\n(within 14 days)" for d in drops[1:]],
         ],
     )
-    axes[2].set(title="Chance of an alert, testing daily (1,000 simulations)", ylim=(0, 1.12))
-    axes[2].legend(fontsize=8)
+    axes[-1].set(title="Chance of an alert, testing daily (1,000 simulations)", ylim=(0, 1.12))
+    axes[-1].legend(fontsize=8)
     figure.tight_layout()
     out = Path(__file__).parent.parent / "local" / "plots" / "detector.png"
     out.parent.mkdir(parents=True, exist_ok=True)

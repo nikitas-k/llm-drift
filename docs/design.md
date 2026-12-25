@@ -22,17 +22,17 @@ and [OpenAI](https://developers.openai.com/api/docs/pricing).
 | Target | Model ID | API | Input | Output | Cadence |
 | --- | --- | --- | ---: | ---: | --- |
 | `haiku` | `anthropic/claude-haiku-5.5` | OpenRouter, Messages format | 0.10 | 0.50 | every 6 h |
-| `sonnet` | `anthropic/claude-sonnet-5.6` | OpenRouter, Messages format | 2.00 | 10.00 | daily |
+| `sonnet` | `anthropic/claude-sonnet-5.6` | OpenRouter, Messages format | 2.00 | 10.00 | every 12 h |
 | `opus` | `anthropic/claude-opus-5.6` | OpenRouter, Messages format | 4.00 | 20.00 | daily |
-| `gpt` | `openai/gpt-5.6-luna` | OpenRouter, Responses format | 0.20 | 1.20 | every 6 h |
-| `gpt6` | `openai/gpt-6.2-sol` | OpenRouter, Responses format | 2.00 | 10.00 | daily |
+| `gpt5` | `openai/gpt-5.6-luna` | OpenRouter, Responses format | 0.20 | 1.20 | every 6 h |
+| `gpt6` | `openai/gpt-6.2-sol` | OpenRouter, Responses format | 2.00 | 10.00 | every 12 h |
 | `qwen` | `qwen3:latest` | Ollama `/v1/chat/completions` | 0 | 0 | on demand |
 
 The Haiku price applies to prompts up to 100,000 tokens, and the `gpt6` price up to 272,000.
-The 6-hourly targets run at four times of day, so their results do not all come from the same
-hour. The daily targets usually run at the same time each day, so they can miss a change that
-happens at other hours. `qwen` runs on a local machine for development and calibration, and is
-not part of the schedule.
+The 6-hourly targets run at four times of day and the 12-hourly ones at two, so their results
+do not all come from the same hour. `opus` usually runs at the same time each day, so it can
+miss a change that happens at other hours. `qwen` runs on a local machine for development and
+calibration, and is not part of the schedule.
 
 Hosted models are called through [OpenRouter](https://openrouter.ai). Several companies
 serve the same model there, so every call:
@@ -241,7 +241,8 @@ reports as an error.
 
 Two results are compared only if they have the same target, canary, canary hash,
 requested model, check version, adapter version and output cap. Changing any of them
-starts a new 14-day reference.
+starts a new 14-day reference. The exception is renaming a target: `was` in `targets.yaml`
+gives its old name, and results stored under that name are read as its own.
 
 When only the check version differs, the current checks are applied to the stored
 replies when the records are read. A corrected check then keeps its history. Stored
@@ -284,6 +285,7 @@ Simulated chance of an alert from the borderline rule, testing once a day, from 
 | --- | ---: | ---: | ---: | ---: |
 | Period | 30 days | 14 days | 14 days | 14 days |
 | Daily target | 9% | 29% | 74% | 98% |
+| 12-hourly target | 8% | 50% | 96% | 100% |
 | 6-hourly target | 8% | 83% | 100% | 100% |
 
 The first column is the false-alarm rate. Repeated daily testing raises it well
@@ -344,10 +346,13 @@ What this means for the rules (`scripts/plot_calibration.py data data/open`):
 | Real change in length | Tested | None | -20% | -30% | -40% |
 | --- | --- | ---: | ---: | ---: | ---: |
 | Qwen3, all like `schema_symptom_extract` | every 6 h | 0% | 0% | 99% | 100% |
+| | every 12 h | 0% | 0% | 98% | 100% |
 | | daily | 0% | 0% | 98% | 100% |
 | Qwen3, all like `clin_border_thunderclap` | every 6 h | 0.3% | 24% | 99% | 100% |
+| | every 12 h | 0% | 41% | 99% | 100% |
 | | daily | 0.7% | 53% | 98% | 100% |
 | Hosted models, lowest to highest | every 6 h | 0% | 0% | 0% to 97% | 100% |
+| | every 12 h | 0% | 0% | 0% to 98% | 100% |
 | | daily | 0% | 0% to 1% | 0% to 97% | 100% |
 
 So for the hosted models a 40% drop would be caught, a 20% drop would be missed, and a drop
@@ -360,17 +365,18 @@ with all turns of a tool chain together, and 600 input tokens are assumed:
 
 | Output tokens | 150 | 250 | 800 |
 | --- | ---: | ---: | ---: |
-| Cost | $5.27 | $7.23 | $18.04 |
+| Cost | $7.53 | $10.34 | $25.77 |
 
 OpenRouter adds 5.5% to card payments, and at least
 $0.80, so a $9.20 top-up costs $10. That $9.20 is split into $8.20 for scheduled runs and
 $1 for manual runs, because a scheduled run cannot see spend on a local machine. The
-schedule fits its share if replies average under about 300 tokens.
+schedule fits its share if replies average under about 170 tokens.
 
 The first three scheduled runs, on 24 December 2026, averaged 263 output tokens per canary for
 Haiku, 186 for Sonnet, 184 for Opus, 118 for GPT-5.6 and 75 for GPT-6.2. Sonnet was in
 the first two, and Opus and GPT-6.2 only in the third. At those lengths the schedule costs
-about $4.63 per 30 days, of which Opus is $2.38. Reruns after a floor failure are extra. If the
+about $6.29 per 30 days, of which Sonnet and Opus are $2.39 and $2.38. It fits because most of
+the output comes from Haiku, which is cheap. Reruns after a floor failure are extra. If the
 share runs out, scheduled runs stop until the next month.
 
 These controls enforce the cap:

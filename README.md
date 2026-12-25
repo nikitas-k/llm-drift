@@ -80,7 +80,7 @@ you need:
     output_usd_per_mtok: 5.00
 ```
 
-Claude and GPT go through OpenRouter instead. Copy `haiku` or `gpt` from the same file, and
+Claude and GPT go through OpenRouter instead. Copy `haiku` or `gpt6` from the same file, and
 change the model and its prices.
 
 A key goes in a file called `.env`, which git ignores, as `export DRIFT_KEY_EXAMPLE=...`. The

@@ -233,6 +233,7 @@ class Target(Strict):
     digest: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     publish_replies: bool = False  # if false, replies are only kept in local/
     label: str | None = None  # the model's name on the page
+    was: str | None = None  # the target's old name, which its earlier results still carry
 
     @property
     def paid(self) -> bool:
@@ -302,12 +303,22 @@ class Config(Strict):
             raise ValueError("local_cap_usd is part of monthly_cap_usd and cannot exceed it")
         if clash := set(self.targets) & set(self.open_models):
             raise ValueError(f"names used twice: {sorted(clash)}")
+        named = self.targets | self.open_models
+        old = [t.was for t in named.values() if t.was]
+        if len(old) != len(self.renamed) or set(old) & set(named):
+            raise ValueError("an old name in `was` must not be used by another target")
         if self.control not in self.open_models:
             raise ValueError("control must name an open model")
         for t in self.open_models.values():
             if t.paid or not t.digest:
                 raise ValueError(f"{t.name}: open models run on localhost with a pinned digest")
         return self
+
+    @property
+    def renamed(self) -> dict[str, str]:
+        """Current target names by their old ones."""
+        named = self.targets | self.open_models
+        return {t.was: t.name for t in named.values() if t.was}
 
     @property
     def ci_cap_usd(self) -> float:

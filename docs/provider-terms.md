@@ -24,7 +24,7 @@ be read either way.
 
 1. **OpenAI replies.** The monitor publishes replies without anyone reading them, and
    OpenAI's sharing policy says to review each one first. Only outcomes and measurements
-   are published for `gpt` and `gpt6`.
+   are published for `gpt5` and `gpt6`.
 2. **`ent_ticket_injection`.** It runs only on the open models and local Qwen3.
 3. **Notice beside the data.** The repository's Apache-2.0 licence would otherwise appear
    to cover the replies. [data/README.md](../data/README.md) sets out what they are and

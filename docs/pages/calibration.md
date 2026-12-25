@@ -30,20 +30,21 @@ for the hosted models.
 
 ## What the alerts can and cannot catch
 
-These chances come from simulations. Two of the hosted models are tested every six hours, and
-the other three once a day.
+These chances come from simulations. Two of the hosted models are tested every six hours, two
+twice a day, and one once a day.
 
-| What really changed | Every six hours | Once a day | Within |
-| --- | ---: | ---: | --- |
-| Nothing | 8% | 9% | 30 days |
-| Hard questions passed 65% of the time, down from 75% | 83% | 29% | 14 days |
-| Hard questions passed 55% of the time, down from 75% | 100% | 74% | 14 days |
-| Hard questions passed 45% of the time, down from 75% | 100% | 98% | 14 days |
-| Answers 20% shorter | 0% | 0% to 1% | 30 days |
-| Answers 30% shorter | 0% to 97% | 0% to 97% | 30 days |
-| Answers 40% shorter | 100% | 100% | 30 days |
+| What really changed | Every six hours | Twice a day | Once a day | Within |
+| --- | ---: | ---: | ---: | --- |
+| Nothing | 8% | 8% | 9% | 30 days |
+| Hard questions passed: 75% to 65% | 83% | 50% | 29% | 14 days |
+| Hard questions passed: 75% to 55% | 100% | 96% | 74% | 14 days |
+| Hard questions passed: 75% to 45% | 100% | 100% | 98% | 14 days |
+| Answers 20% shorter | 0% | 0% | 0% to 1% | 30 days |
+| Answers 30% shorter | 0% to 97% | 0% to 98% | 0% to 97% | 30 days |
+| Answers 40% shorter | 100% | 100% | 100% | 30 days |
 
-So a model tested once a day has to get worse by more, or for longer, before I notice.
+So the less often I test a model, the worse it has to get, or the longer it has to stay that
+way, before I notice.
 
 The first row is the false alarm rate of the rule for hard questions, for one model. With five
 hosted models and the control, expect one about once every two months. The rows on length use the

@@ -42,12 +42,13 @@ def _chosen(canaries: list[Canary], ids: list[str]) -> list[Canary]:
 
 def _records(root: Path, local: bool, pack_dir: Path | None) -> tuple[list, list, str]:
     """Monitored records with the control's, the open-model records, and the control's name."""
-    control = load_config(root / "targets.yaml").control
+    config = load_config(root / "targets.yaml")
+    control, renamed = config.control, config.renamed
     canaries, _ = _pack(root, pack_dir)
     if local:
-        return rescore(store.load([root / "local"]), canaries), [], control
-    open_records = rescore(store.load([root / "data" / "open"]), canaries)
-    monitored = rescore(store.load([root / "data"]), canaries)
+        return rescore(store.load([root / "local"], renamed), canaries), [], control
+    open_records = rescore(store.load([root / "data" / "open"], renamed), canaries)
+    monitored = rescore(store.load([root / "data"], renamed), canaries)
     monitored += [r for r in open_records if r.target == control]
     return monitored, [r for r in open_records if r.target != control], control
 
@@ -99,7 +100,7 @@ def reserve(
     """Reserve spend for the paid targets that are due and print the reservation ID."""
     config = load_config(root / "targets.yaml")
     canaries, _ = _pack(root, None)
-    history, now = store.load([root / "data"]), datetime.now(UTC)
+    history, now = store.load([root / "data"], config.renamed), datetime.now(UTC)
     paid = [t for t in config.targets.values() if t.paid and not t.direct]
     if (target or canary) and not repeats:
         raise typer.BadParameter("--target and --canary need --repeats")
@@ -290,7 +291,7 @@ def report(
         image = '<img src="baseline.svg" alt="Calibration pass rates by model">'
         return image + report_module.calibration_tables(everything, config.calibration, labels)
 
-    published = store.load([root / "data", root / "data" / "open"])
+    published = store.load([root / "data", root / "data" / "open"], config.renamed)
     blocks = pages.example_blocks(canaries, published, labels) | {
         "calibration": calibration,
         "canaries": lambda _: pages.canary_table(canaries),

@@ -286,8 +286,8 @@ def test_an_account_limit_is_recorded_and_waited_out_or_stops_the_target(
     [
         ("sonnet", httpx.Response(403, json={"error": {"error_type": "refusal"}})),
         ("sonnet", sse({"type": "error", "error": {"type": "x", "error_type": "refusal"}})),
-        ("gpt", httpx.Response(403, json={"error_type": "refusal", "error": {"code": "x"}})),
-        ("gpt", sse({"type": "response.failed", "response": {"error_type": "refusal"}})),
+        ("gpt5", httpx.Response(403, json={"error_type": "refusal", "error": {"code": "x"}})),
+        ("gpt5", sse({"type": "response.failed", "response": {"error_type": "refusal"}})),
     ],
 )
 def test_a_refusal_sent_as_an_error_is_a_failure_and_not_an_outage(
@@ -301,7 +301,7 @@ def test_a_refusal_sent_as_an_error_is_a_failure_and_not_an_outage(
 
 @pytest.mark.parametrize(
     ("target", "provider", "price"),
-    [("sonnet", "anthropic", (2, 10)), ("gpt", "openai", (0.2, 1.2))],
+    [("sonnet", "anthropic", (2, 10)), ("gpt5", "openai", (0.2, 1.2))],
 )
 def test_requests_fix_the_provider_and_the_highest_price(
     tmp_path, monkeypatch, target, provider, price
@@ -349,7 +349,7 @@ AZURE = {"attempts": [{"provider": "Azure", "status": 403}]}
             ),
         ),
         (
-            "gpt",
+            "gpt5",
             sse(
                 {
                     "type": "response.failed",
@@ -398,7 +398,7 @@ def test_zero_usage_from_gpt_is_charged_at_worst_case(tmp_path, monkeypatch):
     usage = {"input_tokens": 0, "output_tokens": 0}
     final = {"model": "served", "status": "completed", "output": [], "usage": usage}
     reply = sse({"type": "response.completed", "response": final})
-    records = run(tmp_path, lambda r: reply, monkeypatch, target="gpt")
+    records = run(tmp_path, lambda r: reply, monkeypatch, target="gpt5")
     assert all(r.cost_usd > 2048 * 1.2 / 1e6 for r in records)
 
 
@@ -434,7 +434,7 @@ def test_budget_stops_before_the_cap(tmp_path, monkeypatch):
     assert ledger.month_spend(tmp_path / "local", datetime.now(UTC)) == 0
 
 
-@pytest.mark.parametrize("target", ["sonnet", "gpt"])
+@pytest.mark.parametrize("target", ["sonnet", "gpt5"])
 def test_key_is_sent_only_in_the_authorization_header(tmp_path, monkeypatch, target):
     seen = []
 
@@ -500,8 +500,28 @@ def test_a_scheduled_run_cannot_reserve_the_whole_month(tmp_path):
     shutil.copy(ROOT / "targets.yaml", tmp_path)
     result = CliRunner().invoke(cli.app, ["reserve", "--root", str(tmp_path)])
     entry = ledger.read(tmp_path / "data", result.stdout.strip())
-    assert set(entry.targets) == {"haiku", "sonnet", "opus", "gpt", "gpt6"}
+    assert set(entry.targets) == {"haiku", "sonnet", "opus", "gpt5", "gpt6"}
     assert entry.usd == CONFIG.run_cap_usd < CONFIG.ci_cap_usd / 4
+
+
+def test_a_renamed_target_keeps_its_history(tmp_path, monkeypatch):
+    shutil.copytree(ROOT / "canaries", tmp_path / "canaries")
+    shutil.copy(ROOT / "targets.yaml", tmp_path)
+    [record] = run(tmp_path, lambda r: anthropic_reply(), monkeypatch, out=tmp_path / "out")
+    store.append(tmp_path / "data", record.model_copy(update={"target": "gpt"}))
+    result = CliRunner().invoke(cli.app, ["reserve", "--root", str(tmp_path)])
+    entry = ledger.read(tmp_path / "data", result.stdout.strip())
+    assert "gpt5" not in entry.targets  # it ran a moment ago, under its old name
+    monitored, _, _ = cli._records(tmp_path, False, None)
+    assert [r.target for r in monitored] == ["gpt5"]
+
+
+@pytest.mark.parametrize("name", ["gpt", "haiku", "qwen3-8b"])
+def test_an_old_name_cannot_be_ambiguous(name):
+    data = CONFIG.model_dump()
+    data["targets"]["sonnet"]["was"] = name
+    with pytest.raises(ValidationError, match="old name"):
+        Config.model_validate(data)
 
 
 def test_a_calibration_reservation_runs_only_what_it_reserved(tmp_path, monkeypatch):
@@ -516,9 +536,9 @@ def test_a_calibration_reservation_runs_only_what_it_reserved(tmp_path, monkeypa
 
     [large] = drift("reserve", "--repeats", "10000")
     assert ledger.read(data, large).usd == CONFIG.local_cap_usd
-    [one] = drift("reserve", "--repeats", "3", "-t", "gpt", "-c", "schema_symptom_extract")
+    [one] = drift("reserve", "--repeats", "3", "-t", "gpt5", "-c", "schema_symptom_extract")
     entry = ledger.read(data, one)
-    assert (entry.targets, entry.canaries) == (["gpt"], ["schema_symptom_extract"])
+    assert (entry.targets, entry.canaries) == (["gpt5"], ["schema_symptom_extract"])
     [reserved] = drift("reserve", "--repeats", "3")
 
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
@@ -556,7 +576,7 @@ def test_collect_checks_everything_before_writing(tmp_path, monkeypatch):
     rejected("not a current public canary", canary_hash="private")
     rejected("not a current public canary", canary_id="another")
     rejected("cannot be stored", reply="{}")
-    rejected("not published", target="gpt")
+    rejected("not published", target="gpt5")
     rejected("cannot be stored", reply=json.dumps({"texts": ["x" * MAX_REPLY], **SILENT}))
     rejected("unexpected date", ts=datetime(1, 1, 1, tzinfo=UTC))
     rejected("unexpected date", ts=datetime.now(UTC) + timedelta(days=2))
@@ -676,7 +696,7 @@ def test_openai_tool_chain_replays_output_without_storing(tmp_path, monkeypatch)
             {"type": "response.completed", "response": final},
         )
 
-    [record] = run(tmp_path, handler, monkeypatch, canaries=[canary], target="gpt")
+    [record] = run(tmp_path, handler, monkeypatch, canaries=[canary], target="gpt5")
     assert record.status == "pass" and record.output_tokens == 15
     assert all(b["store"] is False for b in bodies)
     assert bodies[2]["input"][-1]["call_id"] == "c1"
@@ -999,7 +1019,7 @@ def test_an_example_must_be_marked_as_it_claims():
     with pytest.raises(ValueError, match="not right"):
         blocks["right"](bad)
     with pytest.raises(ValueError, match="no published reply"):
-        blocks["right"]("ground_superseded_section 1 gpt")
+        blocks["right"]("ground_superseded_section 1 gpt5")
 
 
 def test_the_page_claims_no_anomalies_only_when_something_is_watched(tmp_path):
