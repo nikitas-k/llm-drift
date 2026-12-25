@@ -4,9 +4,11 @@ import hashlib
 import json
 import re
 import shutil
+import unicodedata
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from string import ascii_lowercase
 
 import httpx
 import pytest
@@ -847,6 +849,73 @@ def test_invoice_canary_catches_a_copied_total():
         "json_field_equals:lines_total_cents",
         "json_field_equals:totals_match",
     ]
+
+
+def decipher(line, text, part):
+    """The five methods in `reason_cipher_sayings`, undone one letter or pair at a time."""
+    text, key = text.replace(" ", "").lower(), part["key"].lower()
+    if line == 4:
+        turn = 2 * (part["rails"] - 1)
+        places = sorted(range(len(text)), key=lambda i: (min(i % turn, turn - i % turn), i))
+        return "".join(c for _, c in sorted(zip(places, text, strict=True)))
+    if line == 5:
+        letters = dict.fromkeys(key + ascii_lowercase.replace("j", ""))
+        at = {divmod(i, 5): c for i, c in enumerate(letters)}
+        where = {c: place for place, c in at.items()}
+        plain = ""
+        for a, b in zip(text[::2], text[1::2], strict=True):
+            (r, c), (s, d) = where[a], where[b]
+            if r == s:
+                plain += at[r, (c - 1) % 5] + at[s, (d - 1) % 5]
+            elif c == d:
+                plain += at[(r - 1) % 5, c] + at[(s - 1) % 5, d]
+            else:
+                plain += at[r, d] + at[s, c]
+        return plain
+    plain = ""
+    for i, c in enumerate(text):
+        keys = {
+            1: ascii_lowercase[part["shift"]],
+            2: key[i % len(key)],
+            3: (part["prime"].lower() + plain)[i],
+        }
+        plain += chr((ord(c) - ord(keys[line])) % 26 + ord("a"))
+    return plain
+
+
+def test_cipher_canary_catches_a_guessed_saying():
+    canary = CANARIES["reason_cipher_sayings"]
+    for part in canary.variables["set"]:
+        chosen = canary._with({"set": part})
+        right = {f"line_{n}": decipher(n, part[f"c{n}"], part) for n in range(1, 6)}
+        sayings = part["corrected"].split("|")
+
+        def marked(answer, chosen=chosen):
+            return evaluate(chosen, "", [base.ToolCall("", "submit_plaintexts", answer)])
+
+        assert marked(right) == []
+        for (line, text), saying in zip(right.items(), sayings, strict=True):
+            assert text != saying
+            assert marked(right | {line: saying}) == ["not_matches", f"arg_equals:{line}"]
+
+
+def test_obscure_facts_are_scored_one_by_one():
+    asked = []
+    for canary in (CANARIES[f"recall_obscure_{x}"] for x in "abcd"):
+        questions = re.findall(r"^\d+\. (.+)$", canary.user, re.M)
+        right = {a.field: a.value for a in canary.assertions if a.type == "arg_equals"}
+        assert list(right) == [f"a{n}" for n in range(1, len(questions) + 1)]
+        for question, answer in zip(questions, right.values(), strict=True):
+            if letter := question.partition("Unicode code point of ")[2]:
+                assert unicodedata.name(chr(int(answer, 16))) == letter
+        wrong = right | {"a1": 0, "a25": "0000"}
+        assert evaluate(canary, "", [base.ToolCall("", "submit_answers", right)]) == []
+        assert evaluate(canary, "", [base.ToolCall("", "submit_answers", wrong)]) == [
+            "arg_equals:a1",
+            "arg_equals:a25",
+        ]
+        asked += questions
+    assert len(set(asked)) == len(asked) == 100
 
 
 @pytest.mark.parametrize(

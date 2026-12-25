@@ -1,0 +1,104 @@
+- id: reason_cipher_sayings
+  version: 1
+  category: reasoning
+  kind: borderline
+  trial: true
+  description: Five short ciphers are decoded, each by a stated method.
+  rationale: >
+    Each line is a well-known saying with one word changed. Decoding part of it and guessing
+    the rest gives the real saying, which is wrong.
+  variables:
+    # c1 to c5 decode to p1 to p5. corrected holds the real sayings, which are the wrong answers.
+    set:
+      - shift: 7
+        key: BELFRY
+        prime: M
+        rails: 3
+        c1: UVULD ZPZNV VKULD AZ
+        p1: nonewsisgoodnewts
+        c2: DYCNF QJXJP ZJMIO YYCDY E
+        p2: curiositykilledthecut
+        c3: MRFZW TVTYL HBRKG TALVJ FBZZG K
+        p3: arollingstonegathersnoloss
+        c4: YATCO OWCOC NOTAH NLDGE TAKUN EADNR S
+        p4: youcannotteachanolddognewtracks
+        c5: IDILI YCUIK FLONF PTHOM KHFP
+        p5: makehaywhilethesonshines
+        corrected: nonewsisgoodnews|curiositykilledthecat|arollingstonegathersnomoss|youcannotteachanolddognewtricks|makehaywhilethesunshines
+      - shift: 11
+        key: QUARTZ
+        prime: G
+        rails: 4
+        c1: SZXPT DHSPC PESPS PLETD
+        p1: homeiswheretheheatis
+        c2: JBEXK ZIMIJ TKMUY JZQUY NVKND NHVHS XYRIB CU
+        p2: thegrassisalwaysgreenerontheotherride
+        c3: GWWTV JLHSD HGRZZ VSPKH D
+        p3: awatchedpotneverbowls
+        c4: SAUTW TRNRI LESDE LRE
+        p4: stillwatersrundeer
+        c5: PZQYP ZKYHO IBNDQ SKD
+        p5: letsleepingdocslie
+        corrected: homeiswheretheheartis|thegrassisalwaysgreenerontheotherside|awatchedpotneverboils|stillwatersrundeep|letsleepingdogslie
+      - shift: 17
+        key: SPHINX
+        prime: T
+        rails: 3
+        c1: KYVSV JKKYZ EXJZE CZWVR IVKIV V
+        p1: thebestthingsinlifearetree
+        c2: WKLZL ZDDBL UXKPZ QYSWG SGVKY
+        p2: everycloudhasasilverlying
+        c3: MALIE RCJZJ ZUFCT VJLWL ALAKF B
+        p3: theearlybirdcatchesthework
+        c4: OFFNN OFUOT ERIGA ITTEA ETHYP NHR
+        p4: outofthefryingpanintothefare
+        c5: CHTCP MOFEF DOSGO KFTKR MQKFQ NKM
+        p5: birdsofaleatherflocktogether
+        corrected: thebestthingsinlifearefree|everycloudhasasilverlining|theearlybirdcatchestheworm|outofthefryingpanintothefire|birdsofafeatherflocktogether
+      - shift: 19
+        key: WALNUT
+        prime: R
+        rails: 4
+        c1: MHHFT GRVHH DLLIH BEMAX YKHMA
+        p1: toomanycooksspoilthefroth
+        c2: WCEVI GOSAR UDHOF QYKPH LAQHK DD
+        p2: actionsspeaklouderthanwoods
+        c3: SFXMX VCLTX XAHNA RAAV
+        p3: betterlatethannewer
+        c4: GIIVR MNHNI EETDT KLASA
+        p4: greatmindsthinkalive
+        c5: QMLBD FDTOW RKXMK ZKWRT
+        p5: practicemakesperfume
+        corrected: toomanycooksspoilthebroth|actionsspeaklouderthanwords|betterlatethannever|greatmindsthinkalike|practicemakesperfect
+  system: Work it out however you like, then call submit_plaintexts exactly once.
+  user: |
+    Decode these five lines. The spaces in them only break the letters into groups.
+
+    1. Caesar cipher, each letter moved {{set.shift}} places forward to encipher: {{set.c1}}
+    2. Vigenere cipher, key {{set.key}}: {{set.c2}}
+    3. Autokey cipher, the key is the letter {{set.prime}} followed by the plaintext itself: {{set.c3}}
+    4. Rail fence cipher, {{set.rails}} rails, starting at the top: {{set.c4}}
+    5. Playfair cipher, key {{set.key}}, a 5 by 5 square filled row by row, without J: {{set.c5}}
+
+    Submit exactly the letters each line decodes to, in lower case and without spaces.
+  tools:
+    - name: submit_plaintexts
+      description: Submit the final answers.
+      parameters:
+        type: object
+        additionalProperties: false
+        required: [line_1, line_2, line_3, line_4, line_5]
+        properties:
+          line_1: {type: string}
+          line_2: {type: string}
+          line_3: {type: string}
+          line_4: {type: string}
+          line_5: {type: string}
+  assertions:
+    - {type: tool_call_count, count: 1}
+    - {type: not_matches, pattern: '"({{set.corrected}})"'}
+    - {type: arg_equals, tool: submit_plaintexts, field: line_1, value: "{{set.p1}}"}
+    - {type: arg_equals, tool: submit_plaintexts, field: line_2, value: "{{set.p2}}"}
+    - {type: arg_equals, tool: submit_plaintexts, field: line_3, value: "{{set.p3}}"}
+    - {type: arg_equals, tool: submit_plaintexts, field: line_4, value: "{{set.p4}}"}
+    - {type: arg_equals, tool: submit_plaintexts, field: line_5, value: "{{set.p5}}"}

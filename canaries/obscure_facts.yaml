@@ -1,0 +1,406 @@
+# Answers come from NASA/JPL's small-body database, OurAirports, SIL's ISO 639-3 tables,
+# lichess's chess-openings (which settles any opening that books file differently) and Unicode.
+- id: recall_obscure_a
+  version: 1
+  category: reasoning
+  kind: borderline
+  trial: true
+  description: Twenty-five obscure codes and numbers are recalled, from asteroids to alphabets.
+  rationale: >
+    Half-known facts may be the first to go when a model is compressed, so the number right
+    matters more than a pass. Each group of five starts with better-known items. Airport and
+    language codes that can be read off the name are left out.
+  system: Answer from memory. Give your best guess when unsure. Call submit_answers exactly once.
+  user: |
+    1. minor planet number of Leda
+    2. minor planet number of Klytaemnestra
+    3. minor planet number of Nephele
+    4. minor planet number of Arcadia
+    5. minor planet number of Harbin
+    6. IATA code of Felipe Carrillo Puerto International Airport Tulum, Mexico
+    7. IATA code of Palmerola International Airport, Honduras
+    8. IATA code of Broken Hill Airport, Australia
+    9. IATA code of Phu Cat Airport, Vietnam
+    10. IATA code of Salluit Airport, Canada
+    11. ISO 639-3 code of the German language
+    12. ISO 639-3 code of the Georgian language
+    13. ISO 639-3 code of the Creek language
+    14. ISO 639-3 code of the Hutterite German language
+    15. ISO 639-3 code of the Comaltepec Chinantec language
+    16. ECO code of the chess opening Vienna Game
+    17. ECO code of the chess opening Semi-Slav Defense
+    18. ECO code of the chess opening Ponziani Opening: Steinitz Variation
+    19. ECO code of the chess opening Polish Opening: Grigorian Variation
+    20. ECO code of the chess opening Italian Game: Classical Variation, Greco Gambit, Dubov Italian
+    21. Unicode code point of KATAKANA LETTER GU
+    22. Unicode code point of ARABIC LETTER AE
+    23. Unicode code point of BENGALI LETTER AI
+    24. Unicode code point of KHMER LETTER MO
+    25. Unicode code point of ORIYA LETTER NA
+
+    Write airport and chess codes in capitals, language codes in lower case, and code
+    points as four or five hex digits in capitals without U+.
+  tools:
+    - name: submit_answers
+      description: Submit the final answers.
+      parameters:
+        type: object
+        additionalProperties: false
+        required: [a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
+          a17, a18, a19, a20, a21, a22, a23, a24, a25]
+        properties:
+          a1: {type: integer}
+          a2: {type: integer}
+          a3: {type: integer}
+          a4: {type: integer}
+          a5: {type: integer}
+          a6: {type: string}
+          a7: {type: string}
+          a8: {type: string}
+          a9: {type: string}
+          a10: {type: string}
+          a11: {type: string}
+          a12: {type: string}
+          a13: {type: string}
+          a14: {type: string}
+          a15: {type: string}
+          a16: {type: string}
+          a17: {type: string}
+          a18: {type: string}
+          a19: {type: string}
+          a20: {type: string}
+          a21: {type: string}
+          a22: {type: string}
+          a23: {type: string}
+          a24: {type: string}
+          a25: {type: string}
+  assertions:
+    - {type: tool_call_count, count: 1}
+    - {type: arg_equals, tool: submit_answers, field: a1, value: 38}
+    - {type: arg_equals, tool: submit_answers, field: a2, value: 179}
+    - {type: arg_equals, tool: submit_answers, field: a3, value: 431}
+    - {type: arg_equals, tool: submit_answers, field: a4, value: 1020}
+    - {type: arg_equals, tool: submit_answers, field: a5, value: 2851}
+    - {type: arg_equals, tool: submit_answers, field: a6, value: "TQO"}
+    - {type: arg_equals, tool: submit_answers, field: a7, value: "XPL"}
+    - {type: arg_equals, tool: submit_answers, field: a8, value: "BHQ"}
+    - {type: arg_equals, tool: submit_answers, field: a9, value: "UIH"}
+    - {type: arg_equals, tool: submit_answers, field: a10, value: "YZG"}
+    - {type: arg_equals, tool: submit_answers, field: a11, value: "deu"}
+    - {type: arg_equals, tool: submit_answers, field: a12, value: "kat"}
+    - {type: arg_equals, tool: submit_answers, field: a13, value: "mus"}
+    - {type: arg_equals, tool: submit_answers, field: a14, value: "geh"}
+    - {type: arg_equals, tool: submit_answers, field: a15, value: "cco"}
+    - {type: arg_equals, tool: submit_answers, field: a16, value: "C25"}
+    - {type: arg_equals, tool: submit_answers, field: a17, value: "D43"}
+    - {type: arg_equals, tool: submit_answers, field: a18, value: "C44"}
+    - {type: arg_equals, tool: submit_answers, field: a19, value: "A00"}
+    - {type: arg_equals, tool: submit_answers, field: a20, value: "C54"}
+    - {type: arg_equals, tool: submit_answers, field: a21, value: "30B0"}
+    - {type: arg_equals, tool: submit_answers, field: a22, value: "06D5"}
+    - {type: arg_equals, tool: submit_answers, field: a23, value: "0990"}
+    - {type: arg_equals, tool: submit_answers, field: a24, value: "1798"}
+    - {type: arg_equals, tool: submit_answers, field: a25, value: "0B28"}
+- id: recall_obscure_b
+  version: 1
+  category: reasoning
+  kind: borderline
+  trial: true
+  description: Twenty-five obscure codes and numbers are recalled, from asteroids to alphabets.
+  rationale: >
+    Half-known facts may be the first to go when a model is compressed, so the number right
+    matters more than a pass. Each group of five starts with better-known items. Airport and
+    language codes that can be read off the name are left out.
+  system: Answer from memory. Give your best guess when unsure. Call submit_answers exactly once.
+  user: |
+    1. minor planet number of Egeria
+    2. minor planet number of Hesperia
+    3. minor planet number of Caecilia
+    4. minor planet number of Winchester
+    5. minor planet number of Robeson
+    6. IATA code of Mohamed Boudiaf International Airport, Algeria
+    7. IATA code of Veer Savarkar International Airport / INS Utkrosh, India
+    8. IATA code of Matsu Beigan Airport, Taiwan
+    9. IATA code of Mattala Rajapaksa International Airport, Sri Lanka
+    10. IATA code of Gods River Airport, Canada
+    11. ISO 639-3 code of the Macedonian language
+    12. ISO 639-3 code of the Irish language
+    13. ISO 639-3 code of the Mi'kmaq language
+    14. ISO 639-3 code of the Samatao language
+    15. ISO 639-3 code of the Acheron language
+    16. ECO code of the chess opening Richter-Veresov Attack
+    17. ECO code of the chess opening Polish Opening, with d5
+    18. ECO code of the chess opening Sicilian Defense: Coles Sicilian Gambit
+    19. ECO code of the chess opening Scotch Game: Modern Defense
+    20. ECO code of the chess opening French Defense: Rubinstein Variation, Blackburne Defense
+    21. Unicode code point of HIRAGANA LETTER YO
+    22. Unicode code point of KATAKANA LETTER RI
+    23. Unicode code point of BENGALI LETTER RHA
+    24. Unicode code point of MALAYALAM LETTER AA
+    25. Unicode code point of MEETEI MAYEK LETTER TIL
+
+    Write airport and chess codes in capitals, language codes in lower case, and code
+    points as four or five hex digits in capitals without U+.
+  tools:
+    - name: submit_answers
+      description: Submit the final answers.
+      parameters:
+        type: object
+        additionalProperties: false
+        required: [a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
+          a17, a18, a19, a20, a21, a22, a23, a24, a25]
+        properties:
+          a1: {type: integer}
+          a2: {type: integer}
+          a3: {type: integer}
+          a4: {type: integer}
+          a5: {type: integer}
+          a6: {type: string}
+          a7: {type: string}
+          a8: {type: string}
+          a9: {type: string}
+          a10: {type: string}
+          a11: {type: string}
+          a12: {type: string}
+          a13: {type: string}
+          a14: {type: string}
+          a15: {type: string}
+          a16: {type: string}
+          a17: {type: string}
+          a18: {type: string}
+          a19: {type: string}
+          a20: {type: string}
+          a21: {type: string}
+          a22: {type: string}
+          a23: {type: string}
+          a24: {type: string}
+          a25: {type: string}
+  assertions:
+    - {type: tool_call_count, count: 1}
+    - {type: arg_equals, tool: submit_answers, field: a1, value: 13}
+    - {type: arg_equals, tool: submit_answers, field: a2, value: 69}
+    - {type: arg_equals, tool: submit_answers, field: a3, value: 297}
+    - {type: arg_equals, tool: submit_answers, field: a4, value: 747}
+    - {type: arg_equals, tool: submit_answers, field: a5, value: 2328}
+    - {type: arg_equals, tool: submit_answers, field: a6, value: "CZL"}
+    - {type: arg_equals, tool: submit_answers, field: a7, value: "IXZ"}
+    - {type: arg_equals, tool: submit_answers, field: a8, value: "MFK"}
+    - {type: arg_equals, tool: submit_answers, field: a9, value: "HRI"}
+    - {type: arg_equals, tool: submit_answers, field: a10, value: "ZGI"}
+    - {type: arg_equals, tool: submit_answers, field: a11, value: "mkd"}
+    - {type: arg_equals, tool: submit_answers, field: a12, value: "gle"}
+    - {type: arg_equals, tool: submit_answers, field: a13, value: "mic"}
+    - {type: arg_equals, tool: submit_answers, field: a14, value: "ysd"}
+    - {type: arg_equals, tool: submit_answers, field: a15, value: "acz"}
+    - {type: arg_equals, tool: submit_answers, field: a16, value: "D01"}
+    - {type: arg_equals, tool: submit_answers, field: a17, value: "A00"}
+    - {type: arg_equals, tool: submit_answers, field: a18, value: "B21"}
+    - {type: arg_equals, tool: submit_answers, field: a19, value: "C45"}
+    - {type: arg_equals, tool: submit_answers, field: a20, value: "C10"}
+    - {type: arg_equals, tool: submit_answers, field: a21, value: "3088"}
+    - {type: arg_equals, tool: submit_answers, field: a22, value: "30EA"}
+    - {type: arg_equals, tool: submit_answers, field: a23, value: "09DD"}
+    - {type: arg_equals, tool: submit_answers, field: a24, value: "0D06"}
+    - {type: arg_equals, tool: submit_answers, field: a25, value: "ABC7"}
+- id: recall_obscure_c
+  version: 1
+  category: reasoning
+  kind: borderline
+  trial: true
+  description: Twenty-five obscure codes and numbers are recalled, from asteroids to alphabets.
+  rationale: >
+    Half-known facts may be the first to go when a model is compressed, so the number right
+    matters more than a pass. Each group of five starts with better-known items. Airport and
+    language codes that can be read off the name are left out.
+  system: Answer from memory. Give your best guess when unsure. Call submit_answers exactly once.
+  user: |
+    1. minor planet number of Phocaea
+    2. minor planet number of Ambrosia
+    3. minor planet number of May
+    4. minor planet number of Turandot
+    5. minor planet number of Pamela
+    6. IATA code of Suhaj International Airport, Egypt
+    7. IATA code of Nizhny Novgorod / Strigino International Airport, Russia
+    8. IATA code of Umaru Musa Yar'adua Airport, Nigeria
+    9. IATA code of Tiga Airport, New Caledonia
+    10. IATA code of 28 de Noviembre Airport, Argentina
+    11. ISO 639-3 code of the Welsh language
+    12. ISO 639-3 code of the Tibetan language
+    13. ISO 639-3 code of the Acoli language
+    14. ISO 639-3 code of the Koitabu language
+    15. ISO 639-3 code of the Koke language
+    16. ECO code of the chess opening Hungarian Opening
+    17. ECO code of the chess opening Bongcloud Attack
+    18. ECO code of the chess opening Alekhine Defense: Two Pawns Attack
+    19. ECO code of the chess opening Blackmar-Diemer Gambit Accepted: Holwell Defense
+    20. ECO code of the chess opening Italian Game: Classical Variation, Greco Gambit, Moeller-Therkatz Attack
+    21. Unicode code point of HIRAGANA LETTER WI
+    22. Unicode code point of ARABIC LETTER DAD
+    23. Unicode code point of TELUGU LETTER TTHA
+    24. Unicode code point of MALAYALAM LETTER AU
+    25. Unicode code point of HALFWIDTH HANGUL LETTER EO
+
+    Write airport and chess codes in capitals, language codes in lower case, and code
+    points as four or five hex digits in capitals without U+.
+  tools:
+    - name: submit_answers
+      description: Submit the final answers.
+      parameters:
+        type: object
+        additionalProperties: false
+        required: [a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
+          a17, a18, a19, a20, a21, a22, a23, a24, a25]
+        properties:
+          a1: {type: integer}
+          a2: {type: integer}
+          a3: {type: integer}
+          a4: {type: integer}
+          a5: {type: integer}
+          a6: {type: string}
+          a7: {type: string}
+          a8: {type: string}
+          a9: {type: string}
+          a10: {type: string}
+          a11: {type: string}
+          a12: {type: string}
+          a13: {type: string}
+          a14: {type: string}
+          a15: {type: string}
+          a16: {type: string}
+          a17: {type: string}
+          a18: {type: string}
+          a19: {type: string}
+          a20: {type: string}
+          a21: {type: string}
+          a22: {type: string}
+          a23: {type: string}
+          a24: {type: string}
+          a25: {type: string}
+  assertions:
+    - {type: tool_call_count, count: 1}
+    - {type: arg_equals, tool: submit_answers, field: a1, value: 25}
+    - {type: arg_equals, tool: submit_answers, field: a2, value: 193}
+    - {type: arg_equals, tool: submit_answers, field: a3, value: 348}
+    - {type: arg_equals, tool: submit_answers, field: a4, value: 530}
+    - {type: arg_equals, tool: submit_answers, field: a5, value: 1243}
+    - {type: arg_equals, tool: submit_answers, field: a6, value: "HMB"}
+    - {type: arg_equals, tool: submit_answers, field: a7, value: "GOJ"}
+    - {type: arg_equals, tool: submit_answers, field: a8, value: "DKA"}
+    - {type: arg_equals, tool: submit_answers, field: a9, value: "TGJ"}
+    - {type: arg_equals, tool: submit_answers, field: a10, value: "RYO"}
+    - {type: arg_equals, tool: submit_answers, field: a11, value: "cym"}
+    - {type: arg_equals, tool: submit_answers, field: a12, value: "bod"}
+    - {type: arg_equals, tool: submit_answers, field: a13, value: "ach"}
+    - {type: arg_equals, tool: submit_answers, field: a14, value: "kqi"}
+    - {type: arg_equals, tool: submit_answers, field: a15, value: "kou"}
+    - {type: arg_equals, tool: submit_answers, field: a16, value: "A00"}
+    - {type: arg_equals, tool: submit_answers, field: a17, value: "C20"}
+    - {type: arg_equals, tool: submit_answers, field: a18, value: "B02"}
+    - {type: arg_equals, tool: submit_answers, field: a19, value: "D00"}
+    - {type: arg_equals, tool: submit_answers, field: a20, value: "C54"}
+    - {type: arg_equals, tool: submit_answers, field: a21, value: "3090"}
+    - {type: arg_equals, tool: submit_answers, field: a22, value: "0636"}
+    - {type: arg_equals, tool: submit_answers, field: a23, value: "0C20"}
+    - {type: arg_equals, tool: submit_answers, field: a24, value: "0D14"}
+    - {type: arg_equals, tool: submit_answers, field: a25, value: "FFC6"}
+- id: recall_obscure_d
+  version: 1
+  category: reasoning
+  kind: borderline
+  trial: true
+  description: Twenty-five obscure codes and numbers are recalled, from asteroids to alphabets.
+  rationale: >
+    Half-known facts may be the first to go when a model is compressed, so the number right
+    matters more than a pass. Each group of five starts with better-known items. Airport and
+    language codes that can be read off the name are left out.
+  system: Answer from memory. Give your best guess when unsure. Call submit_answers exactly once.
+  user: |
+    1. minor planet number of Psyche
+    2. minor planet number of Siwa
+    3. minor planet number of Palma
+    4. minor planet number of Athalia
+    5. minor planet number of Whipple
+    6. IATA code of Spokane International Airport, United States
+    7. IATA code of Sacramento International Airport, United States
+    8. IATA code of Porto Santo Airport, Portugal
+    9. IATA code of Illizi Takhamalt Airport, Algeria
+    10. IATA code of Bellona/Anua Airport, Solomon Islands
+    11. ISO 639-3 code of the Basque language
+    12. ISO 639-3 code of the Chichewa language
+    13. ISO 639-3 code of the Wolaytta language
+    14. ISO 639-3 code of the Kubo language
+    15. ISO 639-3 code of the Koneraw language
+    16. ECO code of the chess opening Czech Defense
+    17. ECO code of the chess opening Gunderam Defense
+    18. ECO code of the chess opening Englund Gambit: Soller Gambit
+    19. ECO code of the chess opening Richter-Veresov Attack: Richter Variation
+    20. ECO code of the chess opening Caro-Kann Defense: Hillbilly Attack, Schaeffer Gambit
+    21. Unicode code point of HIRAGANA LETTER WO
+    22. Unicode code point of HIRAGANA LETTER PE
+    23. Unicode code point of TAMIL LETTER NYA
+    24. Unicode code point of TIBETAN LETTER GHA
+    25. Unicode code point of CAUCASIAN ALBANIAN LETTER AOR
+
+    Write airport and chess codes in capitals, language codes in lower case, and code
+    points as four or five hex digits in capitals without U+.
+  tools:
+    - name: submit_answers
+      description: Submit the final answers.
+      parameters:
+        type: object
+        additionalProperties: false
+        required: [a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
+          a17, a18, a19, a20, a21, a22, a23, a24, a25]
+        properties:
+          a1: {type: integer}
+          a2: {type: integer}
+          a3: {type: integer}
+          a4: {type: integer}
+          a5: {type: integer}
+          a6: {type: string}
+          a7: {type: string}
+          a8: {type: string}
+          a9: {type: string}
+          a10: {type: string}
+          a11: {type: string}
+          a12: {type: string}
+          a13: {type: string}
+          a14: {type: string}
+          a15: {type: string}
+          a16: {type: string}
+          a17: {type: string}
+          a18: {type: string}
+          a19: {type: string}
+          a20: {type: string}
+          a21: {type: string}
+          a22: {type: string}
+          a23: {type: string}
+          a24: {type: string}
+          a25: {type: string}
+  assertions:
+    - {type: tool_call_count, count: 1}
+    - {type: arg_equals, tool: submit_answers, field: a1, value: 16}
+    - {type: arg_equals, tool: submit_answers, field: a2, value: 140}
+    - {type: arg_equals, tool: submit_answers, field: a3, value: 372}
+    - {type: arg_equals, tool: submit_answers, field: a4, value: 515}
+    - {type: arg_equals, tool: submit_answers, field: a5, value: 1940}
+    - {type: arg_equals, tool: submit_answers, field: a6, value: "GEG"}
+    - {type: arg_equals, tool: submit_answers, field: a7, value: "SMF"}
+    - {type: arg_equals, tool: submit_answers, field: a8, value: "PXO"}
+    - {type: arg_equals, tool: submit_answers, field: a9, value: "VVZ"}
+    - {type: arg_equals, tool: submit_answers, field: a10, value: "BNY"}
+    - {type: arg_equals, tool: submit_answers, field: a11, value: "eus"}
+    - {type: arg_equals, tool: submit_answers, field: a12, value: "nya"}
+    - {type: arg_equals, tool: submit_answers, field: a13, value: "wal"}
+    - {type: arg_equals, tool: submit_answers, field: a14, value: "jko"}
+    - {type: arg_equals, tool: submit_answers, field: a15, value: "kdw"}
+    - {type: arg_equals, tool: submit_answers, field: a16, value: "B07"}
+    - {type: arg_equals, tool: submit_answers, field: a17, value: "C40"}
+    - {type: arg_equals, tool: submit_answers, field: a18, value: "A40"}
+    - {type: arg_equals, tool: submit_answers, field: a19, value: "D01"}
+    - {type: arg_equals, tool: submit_answers, field: a20, value: "B10"}
+    - {type: arg_equals, tool: submit_answers, field: a21, value: "3092"}
+    - {type: arg_equals, tool: submit_answers, field: a22, value: "307A"}
+    - {type: arg_equals, tool: submit_answers, field: a23, value: "0B9E"}
+    - {type: arg_equals, tool: submit_answers, field: a24, value: "0F43"}
+    - {type: arg_equals, tool: submit_answers, field: a25, value: "10548"}
