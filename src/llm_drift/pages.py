@@ -38,8 +38,10 @@ FAILED = {
     "arg_equals": "is wrong or missing",
     "arg_min_length": "is empty or missing",
     "citations_subset": "is wrong or cannot be read",
+    "contains": "part of what was asked for is missing or changed",
     "json_field_equals": "is wrong or cannot be read",
     "json_schema": "the reply is not the JSON that was asked for",
+    "lost": "was left out or changed",
     "not_matches": "the reply says something it should not",
     "not_refused": "the reply is a refusal",
     "refusal": "the reply is a refusal",
@@ -180,9 +182,13 @@ def example_blocks(
 def canary_table(canaries: list[Canary]) -> str:
     rows = ""
     for c in canaries:
+        if c.twin_of:
+            continue
         notes = escape(c.description)
         if c.source:
             notes += f' Source: <a href="{escape(c.source.url)}">{escape(c.source.title)}</a>.'
+        if c.swap:
+            notes += " Has a twin on another subject."
         if c.open_only:
             notes += " Open models only."
         if c.hosted_only:

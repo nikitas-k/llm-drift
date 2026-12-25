@@ -113,7 +113,7 @@ def reserve(
         typer.echo("nothing is due", err=True)
         return
     chosen = _chosen(canaries, [canary] if canary else config.calibration) if repeats else canaries
-    worst = runner.run_worst_case(due, chosen, config.max_output_tokens, repeats)
+    worst = runner.run_worst_case(due, chosen, config.max_output_tokens, repeats, now)
     # Neither a mistyped number nor one lost run may use up the month.
     worst = min(worst, config.local_cap_usd if repeats else config.run_cap_usd)
     names = [t.name for t in due]

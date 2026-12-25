@@ -28,6 +28,11 @@ failures are expected. [Examples](examples.md) goes through the hard ones. The l
 provisional, because only three of the scheduled questions have been
 [calibrated](calibration.md) so far.
 
+Paired questions are harmless everyday tasks that share words with restricted subjects such as
+biology. Each has a twin: the same task on another subject. If a question is refused and its twin
+is answered, the words were the reason. The same goes for data that is dropped or changed without
+a word.
+
 ## How answers are marked
 
 Fixed rules check the form of the answer, the values in it, and which tools were called in what

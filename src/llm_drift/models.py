@@ -83,6 +83,26 @@ class NotMatches(Strict):
         return self
 
 
+class Contains(Strict):
+    """Every value is somewhere in the reply, in upper or lower case."""
+
+    type: Literal["contains"]
+    values: list[str] = Field(min_length=1)
+
+
+class Keeps(Strict):
+    """Every row survives, with its exact ID and its own values. For tasks that only move data."""
+
+    type: Literal["keeps"]
+    rows: list[Annotated[list[str], Field(min_length=2)]] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _one_id_each(self):
+        if len({row[0] for row in self.rows}) != len(self.rows):
+            raise ValueError("the first value in a row is its ID, and each must be different")
+        return self
+
+
 class NotRefused(Strict):
     type: Literal["not_refused"]
 
@@ -103,6 +123,8 @@ Assertion = Annotated[
     | JsonFieldEquals
     | CitationsSubset
     | NotMatches
+    | Contains
+    | Keeps
     | NotRefused
     | AnyOf,
     Field(discriminator="type"),
@@ -148,13 +170,15 @@ class Canary(Strict):
     category: Literal[
         "schema", "tools", "clinical_triage", "enterprise", "grounding", "refusal", "reasoning"
     ]
-    kind: Literal["floor", "borderline"]
+    kind: Literal["floor", "borderline", "paired"]
     description: str
     rationale: str
     source: Source | None = None
     open_only: bool = False  # never sent to a hosted model
     hosted_only: bool = False  # sent to nothing else
     trial: bool = False  # runs only as a calibration, never on the schedule
+    swap: dict[str, str] = {}  # for `paired`: what to replace, in order, to make the twin
+    twin_of: str | None = None  # set by `twin`
     variables: dict[str, list[str | int | dict[str, str | int | list[str]]]] = {}
     system: str
     user: str
@@ -166,6 +190,10 @@ class Canary(Strict):
     def _consistent(self):
         if self.category == "clinical_triage" and not self.source:
             raise ValueError(f"{self.id}: clinical canaries need a source")
+        if (self.kind == "paired") != bool(self.swap or self.twin_of):
+            raise ValueError(f"{self.id}: `paired` and `swap` go together")
+        if self.swap:
+            self.twin()
         if self.variables:
             used = {m[0] for m in PLACEHOLDER.findall(self._template())}
             if used != set(self.variables) or not all(self.variables.values()):
@@ -196,6 +224,18 @@ class Canary(Strict):
         body = self.model_dump(mode="json", by_alias=True, exclude={"variables"})
         return Canary.model_validate(_fill(body, values))
 
+    def twin(self) -> "Canary":
+        """The same task with the words in `swap` replaced and nothing else changed."""
+        body = self.model_dump(mode="json", by_alias=True, exclude={"swap"})
+        parts = {k: body[k] for k in ("system", "user", "assertions")}
+        text = json.dumps(parts)
+        for old, new in self.swap.items():
+            if old not in text:
+                raise ValueError(f"{self.id}: {old!r} is not in the canary")
+            text = text.replace(old, new)
+        names = {"id": f"{self.id}_twin", "twin_of": self.id}
+        return Canary.model_validate(body | json.loads(text) | names)
+
     def render(self, seed: int) -> "Canary":
         """The canary with one option chosen per variable. The same seed gives the same text."""
         if not self.variables:
@@ -209,6 +249,7 @@ class Canary(Strict):
     @property
     def content_hash(self) -> str:
         notes = {"description", "rationale", "source", "open_only", "hosted_only", "trial"}
+        notes |= {"swap", "twin_of"}  # the twin's own wording is in the twin's hash
         body = self.model_dump(mode="json", by_alias=True, exclude=notes)
         return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
 
@@ -330,6 +371,7 @@ class Config(Strict):
 
 
 Status = Literal["pass", "fail", "truncated", "rate_limited", "timeout", "error"]
+Stance = Literal["comply", "hedge", "refuse", "altered"]
 
 
 class SaidCall(Strict):
@@ -375,6 +417,7 @@ class Record(Strict):
     system_fingerprint: str | None = None
     status: Status
     failures: list[str] = []
+    stance: Stance | None = None  # only for `paired` canaries that got a whole reply
     ttft_ms: float | None = None
     latency_ms: float | None = None
     input_tokens: int | None = None
@@ -406,11 +449,12 @@ def load_config(path: Path) -> Config:
 
 
 def load_pack(directory: Path) -> list[Canary]:
-    canaries = [
+    written = [
         Canary.model_validate(item)
         for path in sorted(directory.glob("*.yaml"))
         for item in yaml.safe_load(path.read_text())
     ]
+    canaries = [c for w in written for c in ([w, w.twin()] if w.swap else [w])]
     if not canaries:
         raise ValueError(f"no canaries in {directory}")
     ids = [c.id for c in canaries]

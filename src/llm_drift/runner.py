@@ -13,7 +13,7 @@ import httpx
 from . import ledger, store
 from .adapters import ADAPTERS
 from .adapters.base import ADAPTER_VERSION, Adapter, ProviderError
-from .checks import CHECK_VERSION, evaluate
+from .checks import CHECK_VERSION, evaluate, stance
 from .models import Canary, Config, Record, Target, storable
 
 CONFIRM_RUNS = 5
@@ -60,21 +60,42 @@ def call_worst_case(target: Target, characters: int, max_tokens: int) -> float:
     return cost(target, characters // 3 + 1000, max_tokens)
 
 
-def allowed(target: Target, canaries: list[Canary], repeats: int | None = None) -> list[Canary]:
-    """The canaries this target may be sent. Those on trial need `repeats`, so a calibration."""
+def allowed(
+    target: Target,
+    canaries: list[Canary],
+    repeats: int | None = None,
+    now: datetime | None = None,
+) -> list[Canary]:
+    """The canaries this target may be sent. Those on trial need `repeats`, so a calibration.
+
+    Without `repeats`, a paid target gets one `paired` canary a run, each in its turn, and a twin
+    is left out because it is only sent after its canary has gone wrong.
+    """
 
     def suits(c: Canary) -> bool:
         return not (c.open_only if target.paid else c.hosted_only)
 
-    return [c for c in canaries if suits(c) and (repeats or not c.trial)]
+    chosen = [c for c in canaries if suits(c) and (repeats or not (c.trial or c.twin_of))]
+    paired = [c for c in chosen if c.kind == "paired"]
+    if repeats or not (paired and target.paid and target.cadence_hours):
+        return chosen
+    # Counted in the target's own cadence, so that its next run gets the next canary.
+    turn = int((now or datetime.now(UTC)).timestamp() // (target.cadence_hours * 3600))
+    skipped = {c.id for c in paired} - {paired[turn % len(paired)].id}
+    return [c for c in chosen if c.id not in skipped]
 
 
 def run_worst_case(
-    targets: list[Target], canaries: list[Canary], max_tokens: int, repeats: int | None = None
+    targets: list[Target],
+    canaries: list[Canary],
+    max_tokens: int,
+    repeats: int | None = None,
+    now: datetime | None = None,
 ) -> float:
     total = 0.0
-    for target, canary in ((t, c) for t in targets for c in allowed(t, canaries, repeats)):
-        conversations = repeats or 1 + (CONFIRM_RUNS if canary.kind == "floor" else 0)
+    reruns = {"floor": CONFIRM_RUNS, "paired": 1}
+    for target, canary in ((t, c) for t in targets for c in allowed(t, canaries, repeats, now)):
+        conversations = repeats or 1 + reruns.get(canary.kind, 0)
         size = len(canary.model_dump_json())
         for turn in range(MAX_TURNS if canary.tool_results else 1):
             characters = size + turn * max_tokens * 3
@@ -166,6 +187,7 @@ def attempt(
     out["reply"] = reply if storable(reply) else None
     if truncated:
         return out | {"status": "truncated", "failures": ["max_output_tokens"]}
+    out["stance"] = stance(canary, texts[-1], failures)
     return out | {"status": "fail" if failures else "pass", "failures": failures}
 
 
@@ -221,22 +243,22 @@ def run(
     if reservation and not out:
         raise ValueError("a reservation needs an output directory")
 
+    now = datetime.now(UTC)
     keys = {}
     for target in targets:
         if target.paid and not allow_paid:
             log(f"skip {target.name}: paid target, pass --allow-paid")
         elif target.paid and not os.environ.get(target.api_key_env):
             log(f"skip {target.name}: {target.api_key_env} is not set")
-        elif not allowed(target, canaries, repeats):
-            log(f"skip {target.name}: these canaries are for other models or on trial")
+        elif not allowed(target, canaries, repeats, now):
+            log(f"skip {target.name}: these canaries are twins, on trial or for other models")
         else:
             keys[target.name] = os.environ[target.api_key_env] if target.paid else None
     targets = [t for t in targets if t.name in keys]
 
-    now = datetime.now(UTC)
     ledger_root = out if reservation else local_root
     if (paid := [t for t in targets if t.paid]) and not reservation:
-        worst = run_worst_case(paid, canaries, config.max_output_tokens, repeats)
+        worst = run_worst_case(paid, canaries, config.max_output_tokens, repeats, now)
         names = [t.name for t in paid]
         reservation = ledger.reserve(local_root, config.local_cap_usd, worst, names, now)
         if reservation is None:
@@ -301,7 +323,7 @@ def run(
             try:
                 if target.digest:
                     check_weights(target, session)
-                for canary in allowed(target, canaries, repeats):
+                for canary in allowed(target, canaries, repeats, now):
                     if repeats:
                         for i in range(repeats):
                             once(canary, "calibration", seed=run_seed + i)
@@ -310,6 +332,8 @@ def run(
                     if canary.kind == "floor" and record.status == "fail":
                         for _ in range(confirm_runs):
                             once(canary, "confirm")
+                    if record.stance not in (None, "comply"):
+                        once(canary.twin(), "confirm")
             except BudgetExceeded as e:
                 log(f"budget stop at {target.name}: {e}")
             except AccountLimited as e:
