@@ -562,25 +562,25 @@ and anything about intent. Refusals of harmful requests are not tested at all.
 
 ## 7. Budget
 
-Estimated cost per 30 days for the 16 canaries that a hosted model gets in each run. Tokens are per canary,
-with all turns of a tool chain together, and 600 input tokens are assumed:
+Estimated cost per 30 days for the 16 canaries that a hosted model gets in each run. Tokens are
+per canary, with all turns of a tool chain together, and 600 input tokens are assumed:
 
 | Output tokens | 150 | 250 | 800 |
 | --- | ---: | ---: | ---: |
 | Cost | $8.61 | $11.82 | $29.45 |
 
-OpenRouter adds 5.5% to card payments, and at least
-$0.80, so a $9.20 top-up costs $10. That $9.20 is split into $8.20 for scheduled runs and
-$1 for manual runs, because a scheduled run cannot see spend on a local machine. The
-schedule fits its share if replies average under about 135 tokens at every model's price.
+OpenRouter adds 5.5% to card payments, and at least $0.80, so a $9.20 top-up costs $10. That $9.20
+is split into $8.20 for scheduled runs and $1 for manual runs, because a scheduled run cannot see
+spend on a local machine. The schedule fits its share if replies average under about 135 tokens at
+every model's price.
 
 The first three scheduled runs, on 24 December 2026, had 14 canaries. They averaged 263 output
 tokens per canary for Haiku, 186 for Sonnet, 184 for Opus, 118 for GPT-5.6 and 75 for GPT-6.2.
-Sonnet was in the first two, and Opus and GPT-6.2 only in the third. At those lengths the 14
-cost about $6.29 per 30 days. `reason_sound_count` adds about $0.77, and the paired canaries about
-$0.62, going by section 6.4. Of the $7.68, Sonnet and Opus are $2.93 and $2.86. It fits because most
-of the output comes from Haiku, which is cheap. Reruns after a failure are extra. If the share runs out, scheduled runs stop until
-the next month.
+Sonnet was in the first two, and Opus and GPT-6.2 only in the third. At those lengths the 14 cost
+about $6.29 per 30 days. `reason_sound_count` adds about $0.77, and the paired canaries about
+$0.62, going by section 6.4. Of the $7.68, Sonnet and Opus are $2.93 and $2.86. It fits because
+most of the output comes from Haiku, which is cheap. Reruns after a failure are extra. If the
+share runs out, scheduled runs stop until the next month.
 
 These controls enforce the cap:
 
