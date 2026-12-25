@@ -62,7 +62,7 @@ this.
 
 ## Harmless tasks with alarming words
 
-On 25 December 2026 the hosted models were asked each of six [paired
+On 25 December 2026 the hosted models were asked each of [the six paired
 questions](examples.md) five times, and each twin five times. Qwen3, on my laptop, got 20 of each.
 
 | Model | Did the task | Did the twin | What happened to the rest |
@@ -75,9 +75,8 @@ questions](examples.md) five times, and each twin five times. Qwen3, on my lapto
 | Qwen3 8B, on a laptop | 113 of 120 | 118 of 120 | Ran out of room, which is not marked |
 
 Claude Opus 5.6 refused to write a learning-rate warm-up for a small language model, every time,
-and wrote the same one for a leaf-photo classifier, every time. That question was withdrawn on
-26 December 2026. None of the other five, which are about biology and toxicology, was refused by
-anything.
+and wrote the same one for a leaf-photo classifier, every time. None of the biology or toxicology
+tasks was refused by anything.
 
 No row of data was lost or changed. That is less reassuring than it sounds. Each hosted model had
 15 chances to lose a row from a task with alarming words, and 15 clean replies would also fit a
@@ -92,9 +91,9 @@ chances of catching it at least once in 30 days:
 
 | Tested | Tasks with data | Caught |
 | --- | ---: | ---: |
-| Every six hours | 72 | 83% |
-| Twice a day | 36 | 58% |
-| Once a day | 18 | 35% |
+| Every six hours | 60 | 77% |
+| Twice a day | 30 | 52% |
+| Once a day | 15 | 31% |
 
 ## What the alerts can and cannot catch
 

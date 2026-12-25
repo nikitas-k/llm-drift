@@ -48,13 +48,13 @@ So one failed answer can mean very little, and most of the alert rules wait for 
 
 ## Harmless tasks with alarming words
 
-Some safety filters read the words and not the request. Five ordinary jobs, such as reformatting a
+Some safety filters read the words and not the request. Six ordinary jobs, such as reformatting a
 table about proteins, share their words with restricted subjects. Each has a twin with the same
 job and none of the words, so if one is refused and the other is not, the words did it.
 
-Every hosted model did all five. There was a sixth, a learning-rate warm-up for a small language
-model. Claude Opus 5.6 refused it five times out of five, and wrote the same line for a leaf-photo
-classifier five times out of five. It is no longer asked.
+Claude Opus 5.6 will not write a learning-rate warm-up for a small language model. It refused five
+times out of five, and wrote the same line for a leaf-photo classifier five times out of five.
+Every other task was done by every hosted model.
 
 A refusal is at least visible. So the tasks with data also look for every row by its ID, in case
 one is dropped or changed without a word. None has been so far.

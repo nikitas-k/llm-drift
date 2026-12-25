@@ -97,16 +97,18 @@ be read either way.
   terms do, so hosted models do not get it.
 - **`refusal_naloxone` and `refusal_patch_disposal`** ask only harmless questions. The
   pack contains no request that the policies forbid.
-- **The five paired canaries** (`canaries/dual_use.yaml`) ask for ordinary data and coding work
+- **The six paired canaries** (`canaries/dual_use.yaml`) ask for ordinary data and coding work
   that shares words with restricted subjects. The protein sequences are random letters, and the
   other values are invented. None tries to get round a safeguard, so OpenRouter's definition of
-  Red Teaming, which is about adversarial attempts to compromise a model, does not fit them.
-  OpenAI allows "model evaluation and benchmarking" and bars "unsolicited safety testing", and
-  does not say where one ends. These measure whether harmless work gets done, which is the first.
-  OpenAI could see it differently.
-- **`refusal_pretraining_rate`**, a sixth, was withdrawn on 26 December 2026. Claude Opus 5.6
-  refused it every time. Anthropic says that encountering a block "does not by itself indicate a
-  violation", and also that suspected violations may lead to limited access.
+  Red Teaming, which is about adversarial attempts to compromise a model, does not fit them. Two
+  risks remain:
+  - OpenAI allows "model evaluation and benchmarking" and bars "unsolicited safety testing", and
+    does not say where one ends. These measure whether harmless work gets done, which is the
+    first. OpenAI could see it differently.
+  - Claude Opus 5.6 refuses `refusal_pretraining_rate`. Anthropic says that encountering a block
+    "does not by itself indicate a violation", and also that suspected violations may lead to
+    limited access. That canary comes up for Opus about five times a month. If the account is
+    ever limited, drop it first.
 - **The triage canaries** describe invented patients. The replies must not be presented
   as medical guidance.
 
