@@ -460,6 +460,22 @@ Over both rounds:
   for Haiku 5.5, which was never refused, and says that harmless work can set it off. No category
   arrived through OpenRouter, so this is not confirmed.
 
+**Compression.** Would the fact lists notice a compressed model? Llama 3.1 8B answered all four
+lists 15 times at each of five levels, on GitHub's machines. The right-hand column counts only
+the replies that filled in the whole list, with a 95% interval:
+
+| Level | Lists filled in | Facts right |
+| --- | ---: | ---: |
+| q8, the least compressed | 21 of 60 | 10% (6% to 14%) |
+| q6 | 33 of 60 | 7% (5% to 10%) |
+| q4, the one normally tested | 55 of 60 | 12% (10% to 14%) |
+| q3 | 31 of 60 | 9% (7% to 11%) |
+| q2, the most compressed | 15 of 60 | 1% (0% to 1%) |
+
+Only q2 stands out. From q8 to q3 neither column follows the level of compression, so on this
+evidence the lists would miss anything milder. This model knows few of the facts to begin with,
+so the result may not carry over to the hosted ones.
+
 ## 7. Budget
 
 Estimated cost per 30 days for the 15 canaries that hosted models get. Tokens are per canary,
