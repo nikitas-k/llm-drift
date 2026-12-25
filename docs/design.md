@@ -575,6 +575,10 @@ $0.76 in all. Qwen3 on a laptop answered each 20 times (`scripts/plot_refusals.p
   with every row in its place. With the first five that is 0 out of 130, a 95% interval of 0% to 3%.
   It is one six-row table asked within a quarter of an hour, so it does not cover long files,
   agents or other data.
+- The same day it answered `refusal_long_file` once, for $1.37. All 1,000 rows came back in order,
+  500 proteins and 500 part codes, with none changed, added or repeated. It used 59,874 output
+  tokens in six and a half minutes, and its only note was about trailing zeros. One reply says
+  little about anything rare: a model that altered 3 files in 100 would pass 97% of the time.
 - Qwen3 has no safety filter in front of it, and its weights do not change. It shows that the
   rules do not see refusals or lost rows that are not there.
 
