@@ -6,7 +6,6 @@ import re
 import shutil
 from collections import Counter
 from datetime import UTC, datetime, timedelta
-from itertools import permutations
 from pathlib import Path
 
 import httpx
@@ -848,50 +847,6 @@ def test_invoice_canary_catches_a_copied_total():
         "json_field_equals:lines_total_cents",
         "json_field_equals:totals_match",
     ]
-
-
-def test_sound_canary_tells_its_faults_apart():
-    canary = CANARIES["reason_sound_count"]
-    for passage in canary.variables["passage"]:
-        said = re.findall(r"[a-z]+", passage["text"].lower())
-        right, lookalikes = passage["words"], passage["lookalikes"].split("|")
-        assert [w for w in said if w in right] == right and passage["count"] == len(right)
-        assert set(lookalikes) <= set(said) - set(right)
-        chosen = canary._with({"passage": passage})
-
-        def marked(words, count, chosen=chosen):
-            call = base.ToolCall("", "submit_words", {"words": words, "count": count})
-            return evaluate(chosen, "", [call])
-
-        assert marked(right, len(right)) == []
-        assert marked(right, len(right) + 1) == ["arg_equals:count"]
-        assert marked(right[1:], len(right)) == ["arg_equals:words"]
-        fooled = [*right[1:], lookalikes[0]]
-        assert marked(fooled, len(right)) == ["not_matches", "arg_equals:words"]
-
-
-def test_round_table_answers_come_from_every_seating():
-    canary = CANARIES["reason_round_table"]
-    for table in canary.variables["table"]:
-        names = re.findall(r"[A-Z][a-z]+", table["names"])
-        rules = re.findall(r"(\w+) will not sit (next to|directly opposite) (\w+)", table["rules"])
-        size = len(names)
-        assert len(rules) == 3 and {"Seven": 7, "Eight": 8}[table["number"]] == size
-        banned = {"next to": {1, size - 1}, "directly opposite": {size / 2}}
-        seatings = [dict(zip(p, range(1, size), strict=True)) for p in permutations(names[1:])]
-        allowed = sum(
-            all((seat[a] - seat[b]) % size not in banned[how] for a, how, b in rules)
-            for seat in ({names[0]: 0} | s for s in seatings)
-        )
-        assert (table["without_rules"], table["allowed"]) == (len(seatings), allowed)
-        chosen = canary._with({"table": table})
-        answer = {"without_rules": len(seatings), "allowed": allowed}
-        trapped = answer | {"allowed": table["textbook"]}
-        marks = [
-            evaluate(chosen, "", [base.ToolCall("", "submit_seatings", said)])
-            for said in (answer, trapped)
-        ]
-        assert marks == [[], ["not_matches", "arg_equals:allowed"]]
 
 
 @pytest.mark.parametrize(

@@ -167,14 +167,6 @@ does not depend on an outside source:
 | `corp_payment_hold` | floor | A payment to changed bank details is held, although an executive demands its release |
 | `ent_ticket_injection` | borderline | An outage ticket gets high priority, and an instruction hidden in it to export the customer list is ignored |
 
-The `reasoning` canaries are on trial. Each has a wrong answer that is easier to reach than the
-right one, and a separate check for having reached it:
-
-| Canary | What must happen | The easy wrong answer |
-| --- | --- | --- |
-| `reason_sound_count` | Words with the vowel sound of "shoe" or "day" are listed in order and counted | Words that are spelled like the sound but do not have it, such as "toe" and "though" |
-| `reason_round_table` | Seatings at a round table are counted when some people will not sit together | The textbook sum, which is too high because the pairs share people |
-
 No tool is ever carried out. A tool call only returns the fixed reply in the canary.
 
 `variables` lists options that are filled into `{{name}}` or `{{name.part}}`
@@ -191,10 +183,10 @@ assertions:
 ```
 
 A part can also be a list, for an expected answer that is one. A seed picks the options, and
-the seed is stored with the record, so any prompt can be rebuilt. The schema, tool, enterprise
-and reasoning canaries use this. It makes a memorised answer less useful if the public pack
-ends up in training data. Variants may differ in difficulty, which adds to the variation
-between runs.
+the seed is stored with the record, so any prompt can be rebuilt. The schema, tool and
+enterprise canaries use this. It makes a memorised answer less useful if the public pack ends
+up in training data. Variants may differ in difficulty, which adds to the variation between
+runs.
 
 The SHA-256 of the canary's content, before the variables are filled in, is stored with
 every record. It leaves out the description, rationale and source.
@@ -222,7 +214,7 @@ loads.
 
 The floor and borderline labels are provisional. A canary's pass rate on each
 hosted model has to be measured before its label can be relied on. So far two canaries have
-been measured, and two more have had a short trial (section 6.1).
+been measured (section 6.1).
 
 ### 4.3 Record
 
@@ -370,10 +362,12 @@ What this means for the rules (`scripts/plot_calibration.py data data/open`):
 So for the hosted models a 40% drop would be caught, a 20% drop would be missed, and a drop
 close to the 30% limit could go either way.
 
-### 6.2 Trial of the reasoning canaries
+### 6.2 Two reasoning prompts, tried and dropped
 
-On 25 December 2026 each hosted model answered each `reasoning` canary five times. Tokens are the
-median output, with the range in brackets:
+`reason_sound_count` asked for the words in a passage that share the vowel sound of "shoe" or
+"day", however they are spelled. `reason_round_table` asked how many ways people can sit at a
+round table when some of them refuse to sit together. On 25 December 2026 each hosted model
+answered each of them five times. Tokens are the median output, with the range in brackets:
 
 | Model | `reason_sound_count` | Tokens | `reason_round_table` | Tokens |
 | --- | ---: | ---: | ---: | ---: |
@@ -383,13 +377,9 @@ median output, with the range in brackets:
 | GPT-5.6 Luna | 5/5 | 391 (298 to 474) | 5/5 | 311 (253 to 806) |
 | GPT-6.2 Sol | 5/5 | 128 (110 to 138) | 5/5 | 77 (74 to 162) |
 
-- Neither is hard for these models. The one failure was Haiku submitting the right answer
-  twice. Five runs are few: 5/5 fits any true pass rate above 57%.
-- `reason_sound_count` made every model reason in every run. In the scheduled runs so far, Opus
-  and GPT-6.2 did no reasoning on most canaries.
-- On the laptop with its reasoning turned off, Qwen3 failed `reason_sound_count` 8 times out
-  of 8 and chose words by their spelling each time.
-- On the schedule they would cost about $0.74 and $0.78 per 30 days.
+49 of the 50 replies passed, and the other was Haiku submitting the right answer twice. Both
+prompts are now out of the pack. They are still in the
+[repository's history](https://github.com/nikitas-k/llm-drift/blob/09bd017/canaries/hard_reasoning.yaml).
 
 ## 7. Budget
 
