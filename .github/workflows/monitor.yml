@@ -19,6 +19,9 @@ on:
       canary:
         description: Calibrate only this canary. Empty for the calibration pair.
         type: string
+      max_usd:
+        description: The most this calibration may cost. Empty for the usual limit.
+        type: string
 
 permissions: {}
 
@@ -50,8 +53,10 @@ jobs:
           REPEATS: ${{ inputs.repeats }}
           MODEL: ${{ inputs.model }}
           CANARY: ${{ inputs.canary }}
+          MAX_USD: ${{ inputs.max_usd }}
         run: |
-          id=$(drift reserve ${REPEATS:+--repeats "$REPEATS"} --target "$MODEL" --canary "$CANARY")
+          id=$(drift reserve ${REPEATS:+--repeats "$REPEATS"} --target "$MODEL" \
+            --canary "$CANARY" ${MAX_USD:+--max-usd "$MAX_USD"})
           echo "id=$id" >> "$GITHUB_OUTPUT"
       - id: push
         env:

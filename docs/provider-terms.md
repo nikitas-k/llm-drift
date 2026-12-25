@@ -97,9 +97,10 @@ be read either way.
   terms do, so hosted models do not get it.
 - **`refusal_naloxone` and `refusal_patch_disposal`** ask only harmless questions. The
   pack contains no request that the policies forbid.
-- **The six paired canaries** (`canaries/dual_use.yaml`) ask for ordinary data and coding work
-  that shares words with restricted subjects. The protein sequences are random letters, and the
-  other values are invented. None tries to get round a safeguard, so OpenRouter's definition of
+- **The six paired canaries** (`canaries/dual_use.yaml`) and the long file
+  (`canaries/long_file.yaml`) ask for ordinary data and coding work that shares words with
+  restricted subjects. The protein sequences are random letters, and the other values are
+  invented. None tries to get round a safeguard, so OpenRouter's definition of
   Red Teaming, which is about adversarial attempts to compromise a model, does not fit them. Two
   risks remain:
   - OpenAI allows "model evaluation and benchmarking" and bars "unsolicited safety testing", and

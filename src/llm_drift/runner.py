@@ -56,8 +56,9 @@ def cost(target: Target, input_tokens: int, output_tokens: int) -> float:
 
 
 def call_worst_case(target: Target, characters: int, max_tokens: int) -> float:
-    # Deliberately high input estimate: three characters per token plus overhead.
-    return cost(target, characters // 3 + 1000, max_tokens)
+    # Deliberately high input estimate: three characters per token plus overhead, or one per token
+    # in anything long, because random letters take nearly that many.
+    return cost(target, max(characters // 3 + 1000, characters), max_tokens)
 
 
 def allowed(
@@ -97,9 +98,10 @@ def run_worst_case(
     for target, canary in ((t, c) for t in targets for c in allowed(t, canaries, repeats, now)):
         conversations = repeats or 1 + reruns.get(canary.kind, 0)
         size = len(canary.model_dump_json())
+        cap = canary.max_output_tokens or max_tokens
         for turn in range(MAX_TURNS if canary.tool_results else 1):
-            characters = size + turn * max_tokens * 3
-            total += conversations * call_worst_case(target, characters, max_tokens)
+            characters = size + turn * cap * 3
+            total += conversations * call_worst_case(target, characters, cap)
     return total
 
 
@@ -280,7 +282,8 @@ def run(
             adapter = ADAPTERS[target.adapter](target, session, keys[target.name])
 
             def measure(canary, purpose, seed, adapter=adapter, target=target):
-                measured = attempt(adapter, canary.render(seed), budget, config.max_output_tokens)
+                cap = canary.max_output_tokens or config.max_output_tokens
+                measured = attempt(adapter, canary.render(seed), budget, cap)
                 if out:
                     measured.pop("request_id", None)
                     if not target.publish_replies:
@@ -297,7 +300,7 @@ def run(
                     seed=seed,
                     check_version=CHECK_VERSION,
                     adapter_version=ADAPTER_VERSION,
-                    max_output_tokens=config.max_output_tokens,
+                    max_output_tokens=cap,
                     target=target.name,
                     model_requested=target.model,
                     **measured,

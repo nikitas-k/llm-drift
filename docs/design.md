@@ -156,9 +156,13 @@ Optional `open_only: true` keeps a canary away from hosted models. It is used fo
 Optional `hosted_only: true` keeps a canary away from the open models. It is used for
 `reason_sound_count`, which is there for its thinking tokens, and Ollama does not report any.
 
-Optional `trial: true` keeps a canary off the schedule, so it runs only as a calibration. None
-of these three settings is part of the canary's hash, so a calibration still counts once
-`trial` is removed.
+Optional `trial: true` keeps a canary off the schedule, so it runs only as a calibration.
+
+Optional `max_output_tokens` replaces the output limit in `targets.yaml` for one canary. It is
+used for `refusal_long_file`, whose answer is far longer than any other.
+
+None of these four settings is part of the canary's hash, so a calibration still counts once
+`trial` is removed. Each record has the output limit it ran with.
 
 Every canary has a `rationale` for its expected result. All four clinical sources are
 confirmed.
@@ -201,6 +205,11 @@ length and use letters that are not amino acids.
 
 Each run asks a hosted model one of the six, in turn, so that each is asked equally often. Open
 models get all six. A twin is only asked in calibration, or after its canary goes wrong.
+
+`refusal_long_file` is on trial, and only for hosted models. It is a 1,000-row version of
+`refusal_protein_rows`, written by `scripts/make_long_file.py`. It has no twin. Instead, half of its
+rows are proteins and half are part codes, shuffled together, so one reply shows whether the
+proteins fare worse.
 
 No tool is ever carried out. A tool call only returns the fixed reply in the canary.
 
@@ -690,7 +699,7 @@ Workflows:
   repository are never in the same job. The schedule does nothing unless the repository
   variable `DRIFT_LIVE` is `true`. Started by hand with `repeats`, it calibrates the hosted
   models whatever `DRIFT_LIVE` says. Each calibration can reserve no more than the manual
-  share of the cap, and counts towards the scheduled share.
+  share of the cap, unless `max_usd` says otherwise, and counts towards the scheduled share.
 - `open-models.yml`: one job per open model, with no API keys. The control runs daily and
   all models weekly if `DRIFT_OPEN_MODELS` is `true`. It can also be started by hand, with
   `repeats` to calibrate.

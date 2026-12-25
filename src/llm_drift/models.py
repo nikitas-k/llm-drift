@@ -178,6 +178,7 @@ class Canary(Strict):
     open_only: bool = False  # never sent to a hosted model
     hosted_only: bool = False  # sent to nothing else
     trial: bool = False  # runs only as a calibration, never on the schedule
+    max_output_tokens: int | None = Field(default=None, gt=0)  # instead of the usual cap
     swap: dict[str, str] = {}  # for `paired`: what to replace, in order, to make the twin
     twin_of: str | None = None  # set by `twin`
     variables: dict[str, list[str | int | dict[str, str | int | list[str]]]] = {}
@@ -251,12 +252,13 @@ class Canary(Strict):
     def content_hash(self) -> str:
         notes = {"description", "rationale", "source", "open_only", "hosted_only", "trial"}
         notes |= {"swap", "twin_of"}  # the twin's own wording is in the twin's hash
+        notes |= {"max_output_tokens"}  # each record has the cap it ran with
         body = self.model_dump(mode="json", by_alias=True, exclude=notes)
         return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
 
 
 RUN_ID = r"^\d{8}T\d{6}Z?-[0-9a-f]{6}$"
-MAX_REPLY = 100_000  # characters; far above four turns at the output cap
+MAX_REPLY = 500_000  # characters; far above what any canary asks for
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 # The only address this key is ever sent to.
 PAID_BASE_URL = "https://openrouter.ai/api/v1"

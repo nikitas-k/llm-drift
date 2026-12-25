@@ -229,7 +229,8 @@ most the manual share of the cap:
 gh workflow run monitor.yml -f repeats=25
 ```
 
-Add `-f model=sonnet` or `-f canary=schema_symptom_extract` to calibrate only one.
+Add `-f model=sonnet` or `-f canary=schema_symptom_extract` to calibrate only one. Add
+`-f max_usd=2.25` to change what it can spend, up to $3.
 
 To publish the website as well, set Pages to deploy from GitHub Actions and set
 `DRIFT_PUBLISH` to `true`. The `pages` workflow then rebuilds it after each run. The home page

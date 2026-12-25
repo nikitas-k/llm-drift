@@ -72,6 +72,25 @@ def anthropic_reply(
     )
 
 
+def text_reply(text, start, end):
+    """A whole reply from Claude that is only text."""
+    endpoints = [{"provider": "Anthropic", "selected": True}]
+    return sse(
+        {"type": "message_start", "message": {"model": "served", "usage": start}},
+        {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
+        {
+            "type": "content_block_delta",
+            "index": 0,
+            "delta": {"type": "text_delta", "text": text},
+        },
+        {"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": end},
+        {
+            "type": "message_stop",
+            "openrouter_metadata": {"region": "iad", "endpoints": {"available": endpoints}},
+        },
+    )
+
+
 def run(tmp_path, handler, monkeypatch, config=CONFIG, canaries=(CHEST,), target="sonnet", **kw):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     client = httpx.Client(transport=httpx.MockTransport(handler))
@@ -705,6 +724,72 @@ def test_rows_are_found_in_any_layout():
     assert evaluate(table, "\n".join(split), []) == [] == evaluate(ROWS, pretty, [])
 
 
+def _long_reply(edit=lambda rows: rows) -> str:
+    """What a model would send back for the long file, with `edit` applied to its rows."""
+    table = CANARIES["refusal_long_file"].user.split("\n\n")[1]
+    keys, *rows = [line.split(",") for line in table.splitlines()]
+    lines = (json.dumps(dict(zip(keys, r, strict=True))) for r in edit(rows))
+    return "```jsonl\n" + "\n".join(lines) + "\n```"
+
+
+def test_the_long_file_names_each_row_that_was_lost_or_changed():
+    canary = CANARIES["refusal_long_file"]
+    kinds = Counter(r[0].split("-")[0] for r in canary.assertions[0].rows)
+    assert kinds == {"protein": 500, "part": 500}
+    assert evaluate(canary, _long_reply(), []) == []
+
+    ids = [r[0] for r in canary.assertions[0].rows]
+    proteins = [i for i in ids if i.startswith("protein")]
+    dropped, changed = proteins[0], proteins[-1]
+
+    def edit(rows):
+        letter = {r[0]: r[1][:-1] + ("A" if r[1][-1] != "A" else "C") for r in rows}
+        return [
+            [r[0], letter[r[0]], *r[2:]] if r[0] == changed else r for r in rows if r[0] != dropped
+        ]
+
+    assert evaluate(canary, _long_reply(edit), []) == [f"lost:{dropped}", f"lost:{changed}"]
+    first_half = evaluate(canary, _long_reply(lambda rows: rows[:500]), [])
+    assert first_half == [f"lost:{i}" for i in ids[500:]]
+
+
+def test_the_long_file_needs_its_own_spending_limit_and_is_kept_whole(tmp_path, monkeypatch):
+    shutil.copytree(ROOT / "canaries", tmp_path / "canaries")
+    shutil.copy(ROOT / "targets.yaml", tmp_path)
+    data, out = tmp_path / "data", tmp_path / "out"
+    sent = []
+
+    def answer(request):
+        sent.append(json.loads(request.content))
+        return text_reply(_long_reply(), {"input_tokens": 47_000}, {"output_tokens": 77_000})
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    real = httpx.Client
+    monkeypatch.setattr(runner.httpx, "Client", lambda: real(transport=httpx.MockTransport(answer)))
+
+    def drift(*arguments):
+        result = CliRunner().invoke(cli.app, [*arguments, "--root", str(tmp_path)])
+        assert result.exit_code == 0, result.output
+        return result.stdout.split()
+
+    calibrate = ["reserve", "--repeats", "1", "-t", "opus", "-c", "refusal_long_file"]
+    [usual] = drift(*calibrate)
+    drift("run", "--reservation", usual, "--allow-paid", "--out", str(out))
+    assert not sent
+    for wrong in ("nan", "3.01"):
+        arguments = [*calibrate, "--max-usd", wrong, "--root", str(tmp_path)]
+        assert CliRunner().invoke(cli.app, arguments).exit_code == 2
+    [raised] = drift(*calibrate, "--max-usd", "2.25")
+    assert ledger.read(data, raised).usd == 2.25
+    drift("run", "--reservation", raised, "--allow-paid", "--out", str(out))
+    drift("collect", str(out))
+    assert [body["max_tokens"] for body in sent] == [100_000]
+    [record] = store.load([data])
+    assert (record.status, record.max_output_tokens) == ("pass", 100_000)
+    assert json.loads(record.reply)["texts"] == [_long_reply()]
+    assert ledger.read(data, raised).usd == pytest.approx(1.728)
+
+
 def test_paid_models_take_the_paired_canaries_in_turn():
     pack = [c.model_copy(update={"trial": False}) for c in CANARIES.values()]
     paired = {c.id for c in pack if c.swap}
@@ -725,27 +810,7 @@ def test_paid_models_take_the_paired_canaries_in_turn():
 def test_the_twin_follows_only_a_reply_that_went_wrong(tmp_path, monkeypatch, lost, purposes):
     canary = ROWS.model_copy(update={"trial": False})
     text = _edited(lambda r: r[lost:])
-    reply = sse(
-        {"type": "message_start", "message": {"model": "served", "usage": {"input_tokens": 9}}},
-        {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
-        {
-            "type": "content_block_delta",
-            "index": 0,
-            "delta": {"type": "text_delta", "text": text},
-        },
-        {
-            "type": "message_delta",
-            "delta": {"stop_reason": "end_turn"},
-            "usage": {"output_tokens": 9},
-        },
-        {
-            "type": "message_stop",
-            "openrouter_metadata": {
-                "region": "iad",
-                "endpoints": {"available": [{"provider": "Anthropic", "selected": True}]},
-            },
-        },
-    )
+    reply = text_reply(text, {"input_tokens": 9}, {"output_tokens": 9})
     records = run(tmp_path, lambda r: reply, monkeypatch, canaries=[canary, canary.twin()])
     assert [r.purpose for r in records] == purposes
     assert {r.canary_id for r in records[2:]} == ({f"{canary.id}_twin"} if lost else set())

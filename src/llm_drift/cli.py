@@ -1,6 +1,7 @@
 """Command line interface."""
 
 import json
+import math
 from dataclasses import asdict
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -100,6 +101,10 @@ def reserve(
     ] = None,
     target: Annotated[str, typer.Option("--target", "-t", help="Calibrate only this one")] = "",
     canary: Annotated[str, typer.Option("--canary", "-c", help="Calibrate only this one")] = "",
+    max_usd: Annotated[
+        float | None,
+        typer.Option(min=0, max=3, help="The most a calibration may cost, if not the usual limit"),
+    ] = None,
     root: Root = Path("."),
 ):
     """Reserve spend for the paid targets that are due and print the reservation ID."""
@@ -109,8 +114,10 @@ def reserve(
     # Leaving out runs from before the shared start makes every target due together after it.
     history = since(store.load([root / "data"], config.renamed), config.started(now))
     paid = [t for t in config.targets.values() if t.paid and not t.direct]
-    if (target or canary) and not repeats:
-        raise typer.BadParameter("--target and --canary need --repeats")
+    if (target or canary or max_usd is not None) and not repeats:
+        raise typer.BadParameter("--target, --canary and --max-usd need --repeats")
+    if max_usd is not None and not math.isfinite(max_usd):
+        raise typer.BadParameter("--max-usd must be a number")  # nan passes min and max
     if target and target not in [t.name for t in paid]:
         raise typer.BadParameter(f"unknown paid target {target}")
     if target:
@@ -122,7 +129,8 @@ def reserve(
     chosen = _chosen(canaries, [canary] if canary else config.calibration) if repeats else canaries
     worst = runner.run_worst_case(due, chosen, config.max_output_tokens, repeats, now)
     # Neither a mistyped number nor one lost run may use up the month.
-    worst = min(worst, config.local_cap_usd if repeats else config.run_cap_usd)
+    usual = config.local_cap_usd if repeats else config.run_cap_usd
+    worst = min(worst, usual if max_usd is None else max_usd)
     names = [t.name for t in due]
     ids = [c.id for c in chosen] if repeats else []
     entry = ledger.reserve(root / "data", config.ci_cap_usd, worst, names, now, ids, repeats)
