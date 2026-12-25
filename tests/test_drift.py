@@ -809,7 +809,6 @@ def thinking_history(change, refused=0):
     changes = [
         {
             "category": "reasoning",
-            "kind": "floor",
             "status": "pass",
             "reasoning_tokens": round((200 + 10 * (day % 3)) * (change if day >= 21 else 1)),
         }
@@ -824,7 +823,7 @@ def thinking_history(change, refused=0):
     ("change", "refused", "rules"),
     [
         (1, 0, []),
-        (0.9, 0, []),
+        (0.8, 0, []),
         (0.7, 0, ["thinking_length"]),
         (0, 0, ["thinking_length"]),
         (1.4, 0, ["thinking_length"]),

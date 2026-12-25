@@ -4,7 +4,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from math import comb, sqrt
-from statistics import median
+from statistics import mean, median
 
 from .models import Record
 
@@ -13,7 +13,7 @@ WINDOW_DAYS = 7
 ALPHA = 0.01
 OUTPUT_RATIO = 0.7
 LATENCY_RATIO = 2.0
-THINKING_RATIO = 0.8  # or the inverse, for a rise
+THINKING_RATIO = 0.75  # or the inverse, for a rise
 MIN_SAMPLES = 4  # the daily control has about seven results in 7 days
 CONFIRM_FAILURES = 2
 
@@ -105,13 +105,13 @@ def thinking(records: list[Record]) -> list[Record]:
     return [r for r in records if r.category == "reasoning" and r.stop_reason != "refusal"]
 
 
-def _ratio(pairs: list, field: str) -> float | None:
+def _ratio(pairs: list, field: str, middle=median) -> float | None:
     ratios = []
     for reference, current in pairs:
         old = [v for r in reference if (v := getattr(r, field)) is not None]
         new = [v for r in current if (v := getattr(r, field)) is not None]
-        if len(old) >= MIN_SAMPLES and len(new) >= MIN_SAMPLES and median(old) > 0:
-            ratios.append(median(new) / median(old))
+        if len(old) >= MIN_SAMPLES and len(new) >= MIN_SAMPLES and middle(old) > 0:
+            ratios.append(middle(new) / middle(old))
     return median(ratios) if ratios else None
 
 
@@ -139,7 +139,9 @@ def detect(records: list[Record], now: datetime, control: str | None = None) -> 
         output = _ratio(pairs, "output_tokens")
         if output is not None and output < OUTPUT_RATIO:
             alerts.append(Alert(target, "output_length", f"{output:.0%} of reference"))
-        thought = _ratio([(thinking(a), thinking(b)) for a, b in pairs], "reasoning_tokens")
+        thoughts = [(thinking(reference), thinking(current)) for reference, current in pairs]
+        # The mean, because short thinking comes in a few lengths and the median jumps between them.
+        thought = _ratio(thoughts, "reasoning_tokens", mean)
         if thought is not None and not THINKING_RATIO <= thought <= 1 / THINKING_RATIO:
             alerts.append(Alert(target, "thinking_length", f"{thought:.0%} of reference"))
         latency = _ratio(pairs, "ttft_ms")

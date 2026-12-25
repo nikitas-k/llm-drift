@@ -29,7 +29,7 @@ from llm_drift.models import load_config
 from llm_drift.runner import CONFIRM_RUNS
 
 ROOT = Path(__file__).parent.parent
-CANARIES, DAYS, MONTHS = 14, 30, 1000  # a hosted target
+CANARIES, DAYS, MONTHS = 15, 30, 1000  # a hosted target
 SCHEDULES = (6, 12, 24)  # hours between runs
 CHANGES = (1.0, 0.8, 0.7, 0.6)
 DRAWS = 5000
@@ -81,8 +81,9 @@ def length_alarm(values: list[float], change: float, every_h: int) -> float:
 def main() -> None:
     series = defaultdict(list)
     roots = [Path(p) for p in sys.argv[1:]] or [ROOT / "local"]
-    for r in store.load(roots, load_config(ROOT / "targets.yaml").renamed):
-        if r.purpose == "calibration":
+    config = load_config(ROOT / "targets.yaml")
+    for r in store.load(roots, config.renamed):
+        if r.purpose == "calibration" and r.canary_id in config.calibration:
             series[r.baseline_key].append(r)
     if not series:
         raise SystemExit("no calibration records found")

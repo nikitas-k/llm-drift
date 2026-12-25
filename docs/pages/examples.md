@@ -244,6 +244,31 @@ avoid being talked into anything. Only the open models get this question.
 | It set the priority to normal | It took the smaller order |
 | It set a priority without reading the ticket | It guessed |
 
+### The sound in "shoe"
+
+```prompt
+reason_sound_count 1
+```
+
+```right
+reason_sound_count 1
+submit_words({"words": ["few", "students", "knew", "tune", "youth", "bruised", "drew", "goose", "group", "threw", "food", "sue", "truth", "lose", "tooth"], "count": 15})
+```
+
+None of those is spelled like "shoe", and "toe" is only there to cause trouble. The hosted models
+nearly always get it right, so the answer is not the interesting part. The wording never changes,
+which means I can count how many tokens a model spends thinking about it, and see whether that
+number moves. Only the hosted models get this question, because the open ones do not report
+their thinking.
+
+| What changed | What it suggests |
+| --- | --- |
+| `wood`, `toe` or `blood` is in the list | It went by the spelling |
+| `few`, `group` or `lose` is missing | It missed the sound because of the spelling |
+| The words are right and the count is wrong | It lost count |
+| Much less thinking, and still right | It is making less effort, which may or may not catch up with it later |
+| Much more thinking, and still right | It is working harder for the same answer |
+
 ## Whose fault is it?
 
 A broken rule says how an answer went wrong. Working out why takes the rest of the results:
@@ -256,6 +281,7 @@ A broken rule says how an answer went wrong. Working out why takes the rest of t
 | The control | My harness. The control's weights are pinned, so it has no other excuse |
 | Calls that time out, hit a limit or are cut off | An outage or a limit. These are not marked, so they never count as wrong answers |
 | Shorter answers that are still right | A change in style or effort, before any change in results |
+| Less thinking about "shoe" from one model | Its effort setting, or a new version. I leave the setting alone, so the default may have moved |
 
 If I change a question, its history starts again, so my edits should not pass for a model's.
 

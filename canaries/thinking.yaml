@@ -1,9 +1,8 @@
 - id: reason_sound_count
   version: 2
   category: reasoning
-  kind: floor
+  kind: borderline
   hosted_only: true
-  trial: true
   description: >
     Words are picked by their sound when the spelling points the other way. The answer matters
     less than how long the model thinks before giving it.

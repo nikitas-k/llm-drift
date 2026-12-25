@@ -28,19 +28,51 @@ A test that a model always fails cannot show it getting worse, and one that it a
 not hard for it. The headache is labelled borderline, but on this evidence it is not borderline
 for the hosted models.
 
+## How long they think
+
+On 25 December 2026 each hosted model was asked [the question about "shoe"](examples.md) 20 times.
+
+| Model | Passed | Thinking tokens, average (range) |
+| --- | ---: | ---: |
+| Claude Haiku 5.5 | 20 of 20 | 707 (562 to 823) |
+| Claude Sonnet 5.6 | 20 of 20 | 241 (166 to 279) |
+| Claude Opus 5.6 | 20 of 20 | 208 (171 to 221) |
+| GPT-5.6 Luna | 19 of 20 | 451 (326 to 747) |
+| GPT-6.2 Sol | 20 of 20 | 59 (36 to 89) |
+
+More thinking is not better thinking. The briefest thinker got all 20 right, and the only mistake
+came from the second longest. The numbers are only good for comparing a model with itself.
+
+An alert needs the week's average to fall below 75% of the model's first 14 days, or rise above
+133%. If every reply varied as much as these did, the chance of one would be:
+
+| What really changed | GPT-6.2 Sol | The other four | Within |
+| --- | ---: | ---: | --- |
+| Nothing | 3% | 0% | 30 days |
+| 20% less thinking | 54% | 1% to 28% | 14 days |
+| 30% less thinking | 95% | 99% to 100% | 14 days |
+| 40% less thinking | 100% | 100% | 14 days |
+| 30% more thinking | 69% | 28% to 60% | 14 days |
+| 50% more thinking | 99% | 100% | 14 days |
+
+GPT-6.2 Sol thinks so briefly that a few tokens either way look like a lot, so it is the likeliest
+to raise a false alarm. The 20 replies were collected within minutes, so they do not show how much
+thinking varies from one day to the next. If it varies a lot, there will be more false alarms than
+this.
+
 ## What the alerts can and cannot catch
 
-These chances come from simulations. Two of the hosted models are tested every six hours, two
+These chances also come from simulations. Two of the hosted models are tested every six hours, two
 twice a day, and one once a day.
 
 | What really changed | Every six hours | Twice a day | Once a day | Within |
 | --- | ---: | ---: | ---: | --- |
-| Nothing | 8% | 8% | 9% | 30 days |
-| Hard questions passed: 75% to 65% | 83% | 50% | 29% | 14 days |
-| Hard questions passed: 75% to 55% | 100% | 96% | 74% | 14 days |
+| Nothing | 8% | 8% | 8% | 30 days |
+| Hard questions passed: 75% to 65% | 87% | 56% | 32% | 14 days |
+| Hard questions passed: 75% to 55% | 100% | 98% | 83% | 14 days |
 | Hard questions passed: 75% to 45% | 100% | 100% | 98% | 14 days |
 | Answers 20% shorter | 0% | 0% | 0% to 1% | 30 days |
-| Answers 30% shorter | 0% to 97% | 0% to 98% | 0% to 97% | 30 days |
+| Answers 30% shorter | 0% to 94% | 0% to 98% | 0% to 97% | 30 days |
 | Answers 40% shorter | 100% | 100% | 100% | 30 days |
 
 So the less often I test a model, the worse it has to get, or the longer it has to stay that

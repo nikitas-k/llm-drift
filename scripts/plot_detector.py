@@ -16,8 +16,8 @@ from llm_drift.detector import ALPHA, REFERENCE_DAYS, WINDOW_DAYS, detect, fishe
 from llm_drift.models import Record
 
 START = datetime(2027, 1, 1, tzinfo=UTC)
-# Hosted models get seven of the eight borderline canaries.
-CANARIES, DAYS, DROP_DAY, BASE = 7, 56, 35, 0.75
+# Hosted models get eight of the nine borderline canaries.
+CANARIES, DAYS, DROP_DAY, BASE = 8, 56, 35, 0.75
 SCHEDULES = {"daily target": 24, "12-hourly target": 12, "6-hourly target": 6}
 
 
