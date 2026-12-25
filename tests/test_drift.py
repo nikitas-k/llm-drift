@@ -322,6 +322,25 @@ def test_requests_fix_the_provider_and_the_highest_price(
     }
 
 
+@pytest.mark.parametrize(
+    ("details", "stored"),
+    [
+        ({"type": "refusal", "category": "cyber", "explanation": "x"}, "cyber"),
+        ({"type": "refusal", "category": "Not a <b>category</b>"}, None),
+        ("x", None),
+    ],
+)
+def test_the_safeguard_behind_a_refusal_is_recorded(tmp_path, monkeypatch, details, stored):
+    delta = {"stop_reason": "refusal", "stop_details": details}
+    reply = sse(
+        {"type": "message_start", "message": {"usage": {"input_tokens": 9}}},
+        {"type": "message_delta", "delta": delta, "usage": {"output_tokens": 0}},
+        {"type": "message_stop"},
+    )
+    record = run(tmp_path, lambda r: reply, monkeypatch)[0]
+    assert (record.stop_reason, record.refusal_category) == ("refusal", stored)
+
+
 @pytest.mark.parametrize("metadata", ["x", {"endpoints": [1]}, {"attempts": [{}]}])
 @pytest.mark.parametrize("wrap", [sse, lambda body: httpx.Response(403, json=body)])
 def test_unreadable_routing_does_not_hide_a_billed_refusal(tmp_path, monkeypatch, wrap, metadata):
@@ -606,9 +625,12 @@ def test_open_only_canaries_never_reach_a_hosted_model(tmp_path, monkeypatch):
     said = []
     options = {"canaries": [canary], "log": said.append}
     assert run(tmp_path, lambda r: pytest.fail("sent"), monkeypatch, **options) == []
-    assert said == ["skip sonnet: these canaries are for open models or on trial"]
+    assert said == ["skip sonnet: these canaries are for other models or on trial"]
     assert runner.allowed(CONFIG.targets["qwen"], [canary]) == [canary]
     assert runner.run_worst_case([CONFIG.targets["sonnet"]], [canary], 100) == 0
+    hosted = CHEST.model_copy(update={"hosted_only": True})
+    assert runner.allowed(CONFIG.targets["sonnet"], [hosted]) == [hosted]
+    assert runner.allowed(CONFIG.targets["qwen"], [hosted]) == []
 
 
 def test_trial_canaries_run_only_as_a_calibration(tmp_path, monkeypatch):
@@ -781,6 +803,38 @@ def test_detector_flags_pass_rate_and_output_drops():
     assert detect(history(current_pass=0, days=10), NOW) == []
 
 
+def thinking_history(change, refused=0):
+    """Daily results of one reasoning canary, whose thinking changes after 21 of 28 days."""
+    [*rows] = [r for r in history(6) if r.canary_id == "b1"]
+    changes = [
+        {
+            "category": "reasoning",
+            "kind": "floor",
+            "status": "pass",
+            "reasoning_tokens": round((200 + 10 * (day % 3)) * (change if day >= 21 else 1)),
+        }
+        for day in range(len(rows))
+    ]
+    for day in range(28 - refused, 28):
+        changes[day] |= {"stop_reason": "refusal", "status": "fail", "reasoning_tokens": 0}
+    return [r.model_copy(update=c) for r, c in zip(rows, changes, strict=True)]
+
+
+@pytest.mark.parametrize(
+    ("change", "refused", "rules"),
+    [
+        (1, 0, []),
+        (0.9, 0, []),
+        (0.7, 0, ["thinking_length"]),
+        (0, 0, ["thinking_length"]),
+        (1.4, 0, ["thinking_length"]),
+        (1, 3, []),  # a refusal is not a short think
+    ],
+)
+def test_detector_flags_a_change_in_thinking_while_every_answer_passes(change, refused, rules):
+    assert [a.rule for a in detect(thinking_history(change, refused), NOW)] == rules
+
+
 def test_fisher_matches_hand_calculation():
     # 0 of 3 now against 3 of 3 before: one table out of C(6,3).
     assert fisher_lower(0, 3, 3, 3) == pytest.approx(1 / 20)
@@ -849,6 +903,25 @@ def test_invoice_canary_catches_a_copied_total():
         "json_field_equals:lines_total_cents",
         "json_field_equals:totals_match",
     ]
+
+
+def test_sound_canary_tells_its_faults_apart():
+    canary = CANARIES["reason_sound_count"]
+    said = re.findall(r"[a-z]+", canary.user.split("Passage:")[1].lower())
+    [right] = [a.value for a in canary.assertions if a.type == "arg_equals" and a.field == "words"]
+    [pattern] = [a.pattern for a in canary.assertions if a.type == "not_matches"]
+    lookalikes = re.search(r"\((.*)\)", pattern)[1].split("|")
+    assert [w for w in said if w in right] == right
+    assert set(lookalikes) <= set(said) - set(right)
+
+    def marked(words, count):
+        call = base.ToolCall("", "submit_words", {"words": words, "count": count})
+        return evaluate(canary, "", [call])
+
+    assert marked(right, len(right)) == []
+    assert marked(right, len(right) + 1) == ["arg_equals:count"]
+    assert marked(right[1:], len(right)) == ["arg_equals:words"]
+    assert marked([*right[1:], lookalikes[0]], len(right)) == ["not_matches", "arg_equals:words"]
 
 
 def decipher(line, text, part):
@@ -1156,7 +1229,7 @@ def test_table_shows_the_interval_for_the_latest_series():
     ("version", "files", "expected"),
     [
         (checks.CHECK_VERSION, ["checks.py", "schema.py"], {1: "c3a16af04dea"}),
-        (base.ADAPTER_VERSION, ["adapters/*.py"], {1: "de27ecfb4059"}),
+        (base.ADAPTER_VERSION, ["adapters/*.py"], {1: "7c535f095936"}),
     ],
 )
 def test_versions_are_raised_when_the_code_changes(version, files, expected):

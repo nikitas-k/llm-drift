@@ -29,6 +29,7 @@ class Completion:
     refused: bool = False
     truncated: bool = False
     stop_reason: str | None = None
+    refusal_category: str | None = None
     model_served: str | None = None
     system_fingerprint: str | None = None
     request_id: str | None = None

@@ -153,6 +153,7 @@ class Canary(Strict):
     rationale: str
     source: Source | None = None
     open_only: bool = False  # never sent to a hosted model
+    hosted_only: bool = False  # sent to nothing else
     trial: bool = False  # runs only as a calibration, never on the schedule
     variables: dict[str, list[str | int | dict[str, str | int | list[str]]]] = {}
     system: str
@@ -207,7 +208,7 @@ class Canary(Strict):
 
     @property
     def content_hash(self) -> str:
-        notes = {"description", "rationale", "source", "open_only", "trial"}
+        notes = {"description", "rationale", "source", "open_only", "hosted_only", "trial"}
         body = self.model_dump(mode="json", by_alias=True, exclude=notes)
         return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
 
@@ -381,6 +382,7 @@ class Record(Strict):
     reasoning_tokens: int | None = None
     cached_tokens: int | None = None
     stop_reason: str | None = None
+    refusal_category: str | None = None  # the safeguard that stopped it, if the provider says
     request_id: str | None = None
     cost_usd: float = 0
     reply: str | None = None  # a Reply as JSON

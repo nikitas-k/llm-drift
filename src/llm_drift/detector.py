@@ -13,6 +13,7 @@ WINDOW_DAYS = 7
 ALPHA = 0.01
 OUTPUT_RATIO = 0.7
 LATENCY_RATIO = 2.0
+THINKING_RATIO = 0.8  # or the inverse, for a rise
 MIN_SAMPLES = 4  # the daily control has about seven results in 7 days
 CONFIRM_FAILURES = 2
 
@@ -99,6 +100,11 @@ def _split(records: list[Record], now: datetime) -> dict[str, list[tuple[list, l
     return out
 
 
+def thinking(records: list[Record]) -> list[Record]:
+    """Records whose reasoning tokens show how long the model thought. A refusal stops it early."""
+    return [r for r in records if r.category == "reasoning" and r.stop_reason != "refusal"]
+
+
 def _ratio(pairs: list, field: str) -> float | None:
     ratios = []
     for reference, current in pairs:
@@ -133,6 +139,9 @@ def detect(records: list[Record], now: datetime, control: str | None = None) -> 
         output = _ratio(pairs, "output_tokens")
         if output is not None and output < OUTPUT_RATIO:
             alerts.append(Alert(target, "output_length", f"{output:.0%} of reference"))
+        thought = _ratio([(thinking(a), thinking(b)) for a, b in pairs], "reasoning_tokens")
+        if thought is not None and not THINKING_RATIO <= thought <= 1 / THINKING_RATIO:
+            alerts.append(Alert(target, "thinking_length", f"{thought:.0%} of reference"))
         latency = _ratio(pairs, "ttft_ms")
         # The control's latency depends only on the machine it was given.
         if latency is not None and latency > LATENCY_RATIO and target != control:

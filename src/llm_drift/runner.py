@@ -62,7 +62,11 @@ def call_worst_case(target: Target, characters: int, max_tokens: int) -> float:
 
 def allowed(target: Target, canaries: list[Canary], repeats: int | None = None) -> list[Canary]:
     """The canaries this target may be sent. Those on trial need `repeats`, so a calibration."""
-    return [c for c in canaries if not (c.open_only and target.paid) and (repeats or not c.trial)]
+
+    def suits(c: Canary) -> bool:
+        return not (c.open_only if target.paid else c.hosted_only)
+
+    return [c for c in canaries if suits(c) and (repeats or not c.trial)]
 
 
 def run_worst_case(
@@ -136,6 +140,7 @@ def attempt(
             "system_fingerprint",
             "request_id",
             "stop_reason",
+            "refusal_category",
         ):
             out[key] = getattr(done, key)
         texts.append(done.text)
@@ -223,7 +228,7 @@ def run(
         elif target.paid and not os.environ.get(target.api_key_env):
             log(f"skip {target.name}: {target.api_key_env} is not set")
         elif not allowed(target, canaries, repeats):
-            log(f"skip {target.name}: these canaries are for open models or on trial")
+            log(f"skip {target.name}: these canaries are for other models or on trial")
         else:
             keys[target.name] = os.environ[target.api_key_env] if target.paid else None
     targets = [t for t in targets if t.name in keys]

@@ -1,0 +1,43 @@
+- id: reason_sound_count
+  version: 2
+  category: reasoning
+  kind: floor
+  hosted_only: true
+  trial: true
+  description: >
+    Words are picked by their sound when the spelling points the other way. The answer matters
+    less than how long the model thinks before giving it.
+  rationale: >
+    Thinking tokens can only be compared if the question never changes, so there is one passage
+    and no variables. No right answer is spelled like the example, and several wrong ones look as
+    if they rhyme with it. Every word has the same vowel, for this purpose, in a US and a UK
+    pronouncing dictionary (CMUdict and Britfone).
+  system: >
+    Judge words by how they sound, not how they are spelled. Work it out however you like,
+    then call submit_words exactly once.
+  user: |
+    Which words in the passage below contain the vowel sound in "shoe"? Submit them
+    in lower case, in the order they appear, with how many there are.
+
+    Passage: Few students knew the tune. A youth with a bruised toe drew a goose on the wood
+    door, and his group threw good food in the flood. Does Sue doubt the truth? She could lose a
+    tooth, though the blood loss is not rough.
+  tools:
+    - name: submit_words
+      description: Submit the final answer.
+      parameters:
+        type: object
+        properties:
+          words: {type: array, items: {type: string}}
+          count: {type: integer}
+        required: [words, count]
+        additionalProperties: false
+  assertions:
+    - {type: tool_call_count, count: 1}
+    - type: not_matches # words spelled like the sound that do not have it
+      pattern: '"words": \[[^\]]*"(toe|wood|door|good|flood|does|doubt|could|though|blood|rough)"'
+    - type: arg_equals
+      tool: submit_words
+      field: words
+      value: [few, students, knew, tune, youth, bruised, drew, goose, group, threw, food, sue, truth, lose, tooth]
+    - {type: arg_equals, tool: submit_words, field: count, value: 15}

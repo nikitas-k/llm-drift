@@ -7,7 +7,7 @@ from html import escape
 from pathlib import Path
 from statistics import mean, median, quantiles
 
-from .detector import WINDOW_DAYS, comparable, detect, reference_of, verdict, wilson
+from .detector import WINDOW_DAYS, comparable, detect, reference_of, thinking, verdict, wilson
 from .models import Record
 from .pages import PAGES, layout, markdown
 
@@ -359,6 +359,11 @@ def build(
             chart(
                 "Output tokens, relative to first 14 days",
                 _relative(records, "output_tokens"),
+                times,
+            ),
+            chart(
+                "Thinking tokens on one fixed question, relative to first 14 days",
+                _relative(thinking(records), "reasoning_tokens"),
                 times,
             ),
         ]

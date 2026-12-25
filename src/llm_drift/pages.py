@@ -185,6 +185,8 @@ def canary_table(canaries: list[Canary]) -> str:
             notes += f' Source: <a href="{escape(c.source.url)}">{escape(c.source.title)}</a>.'
         if c.open_only:
             notes += " Open models only."
+        if c.hosted_only:
+            notes += " Hosted models only."
         if c.trial:
             notes += " On trial, so not on the schedule."
         rows += f"<tr><td><code>{c.id}</code></td><td>{c.kind}</td><td>{notes}</td></tr>"

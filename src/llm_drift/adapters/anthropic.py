@@ -1,5 +1,7 @@
 """Claude, through OpenRouter's copy of the Anthropic Messages API."""
 
+import re
+
 from .base import Adapter, ToolCall, parse_arguments, stream_error
 
 INPUT_COUNTS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
@@ -65,6 +67,10 @@ class Anthropic(Adapter):
                             partial[index] = partial.get(index, "") + delta["partial_json"]
                 case "message_delta":
                     done.stop_reason = event["delta"].get("stop_reason")
+                    why = event["delta"].get("stop_details")
+                    category = why.get("category") if isinstance(why, dict) else None
+                    if isinstance(category, str) and re.fullmatch(r"[a-z_]{1,40}", category):
+                        done.refusal_category = category
                     usage = event.get("usage") or {}
                     read_input(usage, done)
                     done.output_tokens = usage.get("output_tokens")
