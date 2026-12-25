@@ -222,7 +222,7 @@ loads.
 
 The floor and borderline labels are provisional. A canary's pass rate on each
 hosted model has to be measured before its label can be relied on. So far two canaries have
-been measured (section 6.1).
+been measured, and two more have had a short trial (section 6.1).
 
 ### 4.3 Record
 
@@ -369,6 +369,27 @@ What this means for the rules (`scripts/plot_calibration.py data data/open`):
 
 So for the hosted models a 40% drop would be caught, a 20% drop would be missed, and a drop
 close to the 30% limit could go either way.
+
+### 6.2 Trial of the reasoning canaries
+
+On 25 December 2026 each hosted model answered each `reasoning` canary five times. Tokens are the
+median output, with the range in brackets:
+
+| Model | `reason_sound_count` | Tokens | `reason_round_table` | Tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Claude Haiku 5.5 | 5/5 | 741 (704 to 828) | 4/5 | 1,212 (1,024 to 1,903) |
+| Claude Sonnet 5.6 | 5/5 | 356 (309 to 378) | 5/5 | 280 (263 to 405) |
+| Claude Opus 5.6 | 5/5 | 321 (295 to 325) | 5/5 | 396 (348 to 429) |
+| GPT-5.6 Luna | 5/5 | 391 (298 to 474) | 5/5 | 311 (253 to 806) |
+| GPT-6.2 Sol | 5/5 | 128 (110 to 138) | 5/5 | 77 (74 to 162) |
+
+- Neither is hard for these models. The one failure was Haiku submitting the right answer
+  twice. Five runs are few: 5/5 fits any true pass rate above 57%.
+- `reason_sound_count` made every model reason in every run. In the scheduled runs so far, Opus
+  and GPT-6.2 did no reasoning on most canaries.
+- On the laptop with its reasoning turned off, Qwen3 failed `reason_sound_count` 8 times out
+  of 8 and chose words by their spelling each time.
+- On the schedule they would cost about $0.74 and $0.78 per 30 days.
 
 ## 7. Budget
 

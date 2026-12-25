@@ -24,7 +24,8 @@ except when OpenRouter turns a call away because of a limit on my account.
 
 Floor questions should always be answered correctly. Borderline ones are harder, and some
 failures are expected. [Examples](examples.md) goes through the hard ones. The labels are
-provisional, because only two of the questions have been [calibrated](calibration.md) so far.
+provisional, because only two of the scheduled questions have been [calibrated](calibration.md)
+so far.
 
 ## How answers are marked
 
