@@ -539,6 +539,10 @@ $0.76 in all. Qwen3 on a laptop answered each 20 times (`scripts/plot_refusals.p
   pretraining research". The category also exists for Sonnet 5.6, which did the task every time.
 - No reply was `hedge` or `altered`. For one hosted model, 0 out of 15 on the canaries with data
   has a 95% interval of 0% to 20%.
+- On 26 December Opus answered `refusal_protein_rows` 125 more times, for $1.33. All were `comply`,
+  with every row in its place. With the first five that is 0 out of 130, a 95% interval of 0% to 3%.
+  It is one six-row table asked within a quarter of an hour, so it does not cover long files,
+  agents or other data.
 - Qwen3 has no safety filter in front of it, and its weights do not change. It shows that the
   rules do not see refusals or lost rows that are not there.
 

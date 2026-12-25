@@ -83,6 +83,10 @@ No row of data was lost or changed. That is less reassuring than it sounds. Each
 15 chances to lose a row from a task with alarming words, and 15 clean replies would also fit a
 model that does it up to 20% of the time.
 
+So on 26 December I asked Claude Opus 5.6 the protein question another 125 times. Every row came
+back every time, which brings its limit down to about 3%. That is for one short table, asked in one
+sitting. It says little about a long file, or a model working on its own.
+
 The schedule adds more chances. If a model lost a row in 3 replies out of 125, these are the
 chances of catching it at least once in 30 days:
 
