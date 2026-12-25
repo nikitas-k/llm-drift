@@ -4,8 +4,8 @@
 
 - **Hosted models.** Five models are asked 16 questions each, through OpenRouter. Claude Haiku
   5.5 and GPT-5.6 Luna are asked every six hours, Claude Sonnet 5.6 and GPT-6.2 Sol twice a day,
-  and Claude Opus 5.6 once a day. The last question is one of the six paired ones, taken in turn.
-- **Open models.** Six smaller models run every week on GitHub's own machines. They get all six
+  and Claude Opus 5.6 once a day. The last question is one of the five paired ones, taken in turn.
+- **Open models.** Six smaller models run every week on GitHub's own machines. They get all five
   paired questions, and swap the one about "shoe" for one about instructions hidden in a
   customer's message.
 - **The control.** One of the six, Qwen3 8B, runs every day. Its weights are pinned, so if its
@@ -56,8 +56,7 @@ For a model's first 14 days only the first three can raise an alert, because the
 nothing to compare with.
 
 If a model already refused a paired question in calibration, refusing it again is not a change,
-and raises nothing. That applies to Claude Opus 5.6 and
-[the learning rate](examples.md). It still gets a red mark on the chart.
+and raises nothing. It still gets a red mark on the chart.
 
 ## What it cannot tell you
 
@@ -71,7 +70,7 @@ and raises nothing. That applies to Claude Opus 5.6 and
 - **Everything a model could do quietly.** Rows that are added or repeated are not caught, and nor
   is code that is worse than it should be. Something done one time in a hundred could go
   unseen for months.
-- **Whether a model is good.** Twenty-two invented questions are not an exam.
+- **Whether a model is good.** Twenty-one invented questions are not an exam.
 - **Whether a model is safe for clinical use.** Passing these tests does not show that.
 
 ## What is kept
@@ -84,7 +83,7 @@ appears anywhere in the tests.
 ## What it costs
 
 Spending is capped at US$10 a month. Going by the results so far it should come to about
-US$7.70 every 30 days, three quarters of it Claude Sonnet 5.6 and Claude Opus 5.6. The open
+US$7.80 every 30 days, three quarters of it Claude Sonnet 5.6 and Claude Opus 5.6. The open
 models run on GitHub's free machines.
 
 ## About
