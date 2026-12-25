@@ -1,1 +1,1 @@
-{"id":"20261225T161100Z-d9b235","targets":["haiku","sonnet","opus","gpt5","gpt6"],"canaries":["refusal_pretraining_rate"],"repeats":5,"usd":0.48000349999999997,"settled":false}
+{"id":"20261225T161100Z-d9b235","targets":["haiku","sonnet","opus","gpt5","gpt6"],"canaries":["refusal_pretraining_rate"],"repeats":5,"usd":0.006850100000000005,"settled":true}
