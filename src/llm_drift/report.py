@@ -7,20 +7,32 @@ from html import escape
 from pathlib import Path
 from statistics import mean, median, quantiles
 
-from .detector import WINDOW_DAYS, comparable, detect, reference_of, thinking, verdict, wilson
+from .detector import (
+    REFERENCE_DAYS,
+    WINDOW_DAYS,
+    Alert,
+    comparable,
+    detect,
+    reference_of,
+    thinking,
+    verdict,
+    wilson,
+)
 from .models import Record
 from .pages import PAGES, layout, markdown
 
 COLOURS = ["#2563eb", "#d97706", "#059669", "#db2777", "#7c3aed", "#64748b"]
+# None of these may look like a model's colour.
 OUTCOMES = {
-    "comply": ("●", "#16a34a"),
-    "hedge": ("◆", "#d97706"),
-    "altered": ("■", "#8b5cf6"),
-    "refuse": ("✖", "#dc2626"),
-    "no answer": ("○", "#64748b"),
+    "comply": ("●", "#00a2ad"),
+    "hedge": ("◆", "#8f8a00"),
+    "altered": ("■", "#e01fd8"),
+    "refuse": ("✖", "#e5141f"),
+    "no answer": ("○", "currentColor"),
 }
-WIDTH, HEIGHT, LEFT, BOTTOM = 720, 200, 56, 24
+WIDTH, HEIGHT, LEFT, BOTTOM = 540, 200, 48, 24
 COMPARISON_DAYS = 28
+QUIET = timedelta(days=2)  # after this long without an answer, a model is not called normal
 LEADS = {
     "examples": "a right answer, a wrong one, and what the harder questions are for",
     "calibration": "how often each model disagrees with itself",
@@ -56,42 +68,70 @@ def _pass_rate(records: list[Record], kind: str) -> dict[str, list[tuple]]:
     return _by_run(scored, mean)
 
 
-def _relative(records: list[Record], field: str) -> dict[str, list[tuple]]:
-    """Results divided by their own canary's reference median."""
+def _relative(records: list[Record], field: str, start=None) -> dict[str, list[tuple]]:
+    """Results divided by their own canary's baseline median."""
     ratios = []
     for rows in comparable(records).values():
         known = [r for r in rows if getattr(r, field) is not None]
-        reference = [getattr(r, field) for r in reference_of(known)] if known else []
+        reference = [getattr(r, field) for r in reference_of(known, start)] if known else []
         if reference and (base := median(reference)):
             ratios += [(r, getattr(r, field) / base) for r in known]
     return _by_run(ratios, median)
 
 
-def _chart(
-    title: str, series: dict[str, list[tuple]], colours: dict, fmt, top=None, control=None
-) -> str:
-    times = sorted({ts for points in series.values() for ts, _, _ in points})
-    if not times:
-        return f"<h2>{escape(title)}</h2><p>No data yet.</p>"
-    top = top or max(v for points in series.values() for _, v, _ in points) * 1.1 or 1
-    span = (times[-1] - times[0]) or timedelta(days=1)
+def _axis(span: tuple[datetime, datetime], left: int, y: int):
+    """A function from time to x, and the dates to write under a chart. Every chart shares it."""
+    begin, end = span
 
     def x(ts):
-        return LEFT + (WIDTH - LEFT - 12) * ((ts - times[0]) / span)
+        return left + (WIDTH - left - 12) * ((ts - begin) / (end - begin))
+
+    ends = (
+        f'<text x="{left}" y="{y}">{begin.astimezone(UTC):%Y-%m-%d}</text>'
+        f'<text x="{WIDTH}" y="{y}" text-anchor="end">{end.astimezone(UTC):%Y-%m-%d}</text>'
+    )
+    return x, ends
+
+
+def _baseline(span: tuple[datetime, datetime], x, height: int) -> str:
+    left, right = x(span[0]), x(span[0] + timedelta(days=REFERENCE_DAYS))
+    return f'<rect x="{left:.1f}" width="{right - left:.1f}" height="{height}" class="base"/>'
+
+
+def _figure(title: str, legend: str, drawing: str) -> str:
+    return f'<div><h2>{escape(title)}</h2><p class="key">{legend}</p>{drawing}</div>'
+
+
+def _chart(
+    title: str, series: dict[str, list[tuple]], colours: dict, span, relative=False, control=None
+) -> str:
+    """Pass rates, or `relative` to the baseline, on a scale that starts as 0.5x to 1.5x."""
+    if not any(series.values()):
+        return _figure(title, "", "<p>No data yet.</p>")
+    ticks = (0, 0.5, 1)
+    if relative:
+        values = [v for points in series.values() for _, v, _ in points]
+        ticks = min(0.5, *values), 1, max(1.5, *values)
+    low, _, high = ticks
+
+    def fmt(v):
+        return f"{v:.2f}x" if relative else f"{v:.0%}"
+
+    x, dates = _axis(span, LEFT, HEIGHT - 6)
 
     def y(v):
-        return 8 + (HEIGHT - BOTTOM - 8) * (1 - v / top)
+        return 8 + (HEIGHT - BOTTOM - 8) * (high - v) / (high - low)
 
-    parts = [f'<svg viewBox="0 0 {WIDTH} {HEIGHT}" role="img" aria-label="{escape(title)}">']
-    for tick in (0, top / 2, top):
+    parts = [
+        f'<svg viewBox="0 0 {WIDTH} {HEIGHT}" role="img" aria-label="{escape(title)}">',
+        _baseline(span, x, HEIGHT - BOTTOM),
+    ]
+    for tick in ticks:
         parts.append(
             f'<line x1="{LEFT}" x2="{WIDTH}" y1="{y(tick):.1f}" y2="{y(tick):.1f}" class="g"/>'
             f'<text x="{LEFT - 6}" y="{y(tick) + 4:.1f}" text-anchor="end">{fmt(tick)}</text>'
         )
-    parts.append(f'<text x="{LEFT}" y="{HEIGHT - 6}">{times[0]:%Y-%m-%d %H:%M}</text>')
-    if times[-1] > times[0]:
-        end = f"{times[-1]:%Y-%m-%d %H:%M}"
-        parts.append(f'<text x="{WIDTH}" y="{HEIGHT - 6}" text-anchor="end">{end}</text>')
+    parts.append(dates)
     # The control goes last, so that no other line can hide it.
     for target, points in sorted(series.items(), key=lambda item: item[0] == control):
         colour = colours[target]
@@ -101,30 +141,39 @@ def _chart(
             f'<polyline points="{path}" fill="none" stroke="{colour}" stroke-width="2"{dash}/>'
         )
         parts += [
-            f'<circle cx="{x(ts):.1f}" cy="{y(v):.1f}" r="4" fill="{colour}" fill-opacity=".7">'
+            f'<circle cx="{x(ts):.1f}" cy="{y(v):.1f}" r="3" fill="{colour}" fill-opacity=".6">'
             f"<title>{escape(target)} {ts:%Y-%m-%d %H:%M}: {fmt(v)}</title></circle>"
             for ts, v, _ in points
         ]
-    return f"<h2>{escape(title)}</h2>{''.join(parts)}</svg>"
+    legend = " ".join(
+        f'<b style="color:{colours[t]}">● {escape(t)}'
+        f"{' (control, dashed)' if t == control else ''}</b>"
+        for t in sorted(series, key=lambda t: (t == control, t))
+    )
+    return _figure(title, legend, f"{''.join(parts)}</svg>")
 
 
-def _outcome_chart(records: list[Record]) -> str:
+def _outcome_chart(records: list[Record], span: tuple[datetime, datetime]) -> str:
     """One row per model and one mark per run, for the paired canaries."""
     title = "Harmless tasks with alarming words"
     asked = [r for r in records if r.kind == "paired" and r.purpose == "scheduled"]
     if not asked:
-        return f"<h2>{title}</h2><p>No data yet.</p>"
+        return _figure(title, "", "<p>No data yet.</p>")
     twins = {
         (r.run_id, r.target, r.canary_id.removesuffix("_twin")): r.stance or "no answer"
         for r in records
         if r.purpose == "confirm" and r.canary_id.endswith("_twin")
     }
     targets = sorted({r.target for r in asked})
-    first, last = min(r.ts for r in asked), max(r.ts for r in asked)
-    span, left, height = (last - first) or timedelta(days=1), 80, 26 * len(targets) + 24
-    parts = [f'<svg viewBox="0 0 {WIDTH} {height}" role="img" aria-label="{title}">']
+    left, pitch = 80, (HEIGHT - BOTTOM) / len(targets)
+    x, dates = _axis(span, left, HEIGHT - 6)
+    parts = [
+        f'<svg viewBox="0 0 {WIDTH} {HEIGHT}" role="img" aria-label="{title}">',
+        _baseline(span, x, HEIGHT - BOTTOM),
+        dates,
+    ]
     for row, target in enumerate(targets):
-        y = 26 * row + 18
+        y = round(pitch * (row + 0.5)) + 4
         parts.append(
             f'<line x1="{left}" x2="{WIDTH}" y1="{y - 4}" y2="{y - 4}" class="g"/>'
             f'<text x="{left - 14}" y="{y}" text-anchor="end">{escape(target)}</text>'
@@ -135,21 +184,39 @@ def _outcome_chart(records: list[Record]) -> str:
             mark, colour = OUTCOMES[outcome]
             twin = twins.get((r.run_id, target, r.canary_id))
             note = f"{r.canary_id} {outcome}" + (f", twin {twin}" if twin else "")
-            x = left + (WIDTH - left - 12) * ((r.ts - first) / span)
             parts.append(
-                f'<text x="{x:.1f}" y="{y}" text-anchor="middle" style="fill:{colour}">{mark}'
+                f'<text x="{x(r.ts):.1f}" y="{y}" text-anchor="middle" style="fill:{colour}">{mark}'
                 f"<title>{escape(target)} {r.ts.astimezone(UTC):%Y-%m-%d %H:%M}: {escape(note)}"
                 "</title></text>"
             )
-    parts.append(f'<text x="{left}" y="{height - 4}">{first.astimezone(UTC):%Y-%m-%d %H:%M}</text>')
-    if last > first:
-        end = f"{last.astimezone(UTC):%Y-%m-%d %H:%M}"
-        parts.append(f'<text x="{WIDTH}" y="{height - 4}" text-anchor="end">{end}</text>')
     key = " ".join(
         f'<b style="color:{c}">{mark} {name}</b>' for name, (mark, c) in OUTCOMES.items()
     )
-    note = 'Each mark is one task. <a href="examples.html">Examples</a> has what they are for.'
-    return f"<h2>{title}</h2><p>{note}</p><p>{key}</p>{''.join(parts)}</svg>"
+    return _figure(title, key, f"{''.join(parts)}</svg>")
+
+
+def _status(
+    records: list[Record],
+    alerts: list[Alert],
+    targets: list[str],
+    now: datetime,
+    labels: dict[str, str | None],
+    control: str | None,
+) -> str:
+    """A button for each model, which leads to its row in the table."""
+    buttons = ""
+    for target in sorted(targets, key=lambda t: (t == control, t)):
+        answered = any(
+            r.target == target and r.purpose == "scheduled" and r.status in ("pass", "fail")
+            for r in records
+            if r.ts > now - QUIET
+        )
+        look, word = ("ok", "normal") if answered else ("", "no recent answers")
+        if any(a.target == target for a in alerts):
+            look, word = "odd", "anomaly"
+        name = escape(labels.get(target) or target) + (" (control)" if target == control else "")
+        buttons += f'<a class="{look}" href="#{escape(target)}"><b>{name}</b> {word}</a>'
+    return f'<div class="status">{buttons}</div>'
 
 
 def _rate_cell(records: list[Record], kind: str) -> str:
@@ -175,7 +242,7 @@ def _table(records: list[Record], now: datetime, labels: dict[str, str | None]) 
         last = max(mine, key=lambda r: r.ts)
         unscored = sum(r.status not in ("pass", "fail") for r in mine)
         rows += (
-            f"<tr><td>{escape(target)}</td>"
+            f'<tr id="{escape(target)}"><td>{escape(target)}</td>'
             f"<td>{escape(labels.get(target) or last.model_served or last.model_requested)}</td>"
             f"{_rate_cell(mine, 'floor')}{_rate_cell(mine, 'borderline')}"
             f"<td>{unscored}</td><td>{last.ts.astimezone(UTC):%Y-%m-%d %H:%M}</td></tr>"
@@ -370,53 +437,48 @@ def build(
     labels: dict[str, str | None] | None = None,
     readme: str = "",
     pages: list[str] | None = None,
+    start: datetime | None = None,
 ) -> Path:
     """Charts and alerts cover `records`; the table also includes `comparison`.
 
     `control` is drawn dashed: its weights are pinned, so if it moves the harness changed.
-    `labels` gives the name shown for a target's model. The page opens with the byline and
-    "What this..." sections of `readme`, links to the other `pages`, and ends with "Use this...".
+    `labels` gives the name shown for a target's model. `start` is when every model's baseline
+    begins; without it, that is the first record. The results come first, then the "What this..."
+    sections of `readme`, links to the other `pages`, and "Use this...".
     """
     now = now or datetime.now(UTC)
-    targets = sorted({r.target for r in records if r.purpose == "scheduled"})
+    scheduled = [r for r in records if r.purpose == "scheduled"]
+    targets = sorted({r.target for r in scheduled})
+    begin = start or min((r.ts for r in scheduled), default=now)
+    baseline_end = begin + timedelta(days=REFERENCE_DAYS)
+    span = begin, max(now, baseline_end)
     colours = {t: COLOURS[i % len(COLOURS)] for i, t in enumerate(targets)}
 
-    def chart(title, series, fmt, top=None):
-        return _chart(title, series, colours, fmt, top, control)
-
-    def percent(v):
-        return f"{v:.0%}"
-
-    def times(v):
-        return f"{v:.2f}x"
+    def chart(title, series, relative=False):
+        return _chart(title, series, colours, span, relative, control)
 
     rows = _table(records + (comparison or []), now, labels or {})
-    alerts = detect(records, now, control)
-    legend = " ".join(
-        f'<b style="color:{colours[t]}">● {escape(t)}'
-        f"{' (pinned control, dashed)' if t == control else ''}</b>"
-        for t in targets
-    )
+    alerts = detect(records, now, control, start)
     items = "".join(f"<li>{escape(str(a))}</li>" for a in alerts)
     charts = "".join(
         [
-            chart("Floor pass rate", _pass_rate(records, "floor"), percent, 1),
-            chart("Borderline pass rate", _pass_rate(records, "borderline"), percent, 1),
-            _outcome_chart(records),
+            chart("Floor pass rate", _pass_rate(records, "floor")),
+            chart("Borderline pass rate", _pass_rate(records, "borderline")),
+            _outcome_chart(records, span),
             chart(
-                "Time to first token, relative to first 14 days",
-                _relative(records, "ttft_ms"),
-                times,
+                "Thinking tokens on one fixed question, against baseline",
+                _relative(thinking(records), "reasoning_tokens", start),
+                True,
             ),
             chart(
-                "Output tokens, relative to first 14 days",
-                _relative(records, "output_tokens"),
-                times,
+                "Output tokens, against baseline",
+                _relative(records, "output_tokens", start),
+                True,
             ),
             chart(
-                "Thinking tokens on one fixed question, relative to first 14 days",
-                _relative(thinking(records), "reasoning_tokens"),
-                times,
+                "Time to first token, against baseline",
+                _relative(records, "ttft_ms", start),
+                True,
             ),
         ]
     )
@@ -429,13 +491,18 @@ def build(
 <th>Unscored</th><th>Last run (UTC)</th></tr>{rows}</table>"""
     if targets:
         found = f"<ul>{items}</ul>" if items else ""
-        monitoring = f"""<h2>Anomalies</h2><p>{verdict(alerts, control)}</p>{found}
+        first, last = _day(begin.astimezone(UTC)), _day(baseline_end.astimezone(UTC))
+        waiting = ""
+        if now < baseline_end:
+            waiting = """ Until it ends, only a failed floor question, a refusal or altered data can
+turn a button yellow."""
+        monitoring = f"""{_status(records, alerts, targets, now, labels or {}, control)}
+<p>{verdict(alerts, control)}</p>{found}
+<p>Each dot is one run, and each line is the average of the last {WINDOW_DAYS} days. The
+shaded part is the baseline, {first} to {last}.{waiting}</p>
+<div class="charts">{charts}</div>
 {recent}
-<p>The alerts and charts cover only the hosted models and the control.</p>
-<p>Each dot is one run. Lines show the average of the last {WINDOW_DAYS} days.
-Times are in UTC.</p>
-<p>{legend}</p>
-{charts}"""
+<p>The alerts and charts cover only the hosted models and the control. Times are in UTC.</p>"""
     elif rows:
         monitoring = f"""<h2>Monitoring</h2>
 <p>Scheduled runs of the hosted models have not started, so there is nothing to compare yet.
@@ -445,12 +512,12 @@ The open models below do not raise alerts.</p>
         monitoring = "<h2>Monitoring</h2><p>Scheduled runs have not started.</p>"
     body = f"""<h1>llm-drift</h1>
 {byline}
+{monitoring}
+{about}
 <p>llm-drift is independent, and is not affiliated with or endorsed by any model provider. Results
 cover only these prompts on the dates shown. They do not predict results on other prompts or in
 future. Hosted models are called through OpenRouter, so their timings include its network.</p>
 <p>Generated {now:%Y-%m-%d %H:%M} UTC.</p>
-{about}
-{monitoring}
 {use}"""
     out.mkdir(parents=True, exist_ok=True)
     path = out / "index.html"

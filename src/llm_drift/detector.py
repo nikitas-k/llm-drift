@@ -118,13 +118,32 @@ def comparable(records: list[Record]) -> dict[tuple, list[Record]]:
     return series
 
 
-def reference_of(rows: list[Record]) -> list[Record]:
-    """The first REFERENCE_DAYS of one comparable series."""
-    end = rows[0].ts + timedelta(days=REFERENCE_DAYS)
+def since(records: list[Record], start: datetime | None) -> list[Record]:
+    """Records from the shared `start` onwards, and every calibration."""
+    return [r for r in records if start is None or r.ts >= start or r.purpose == "calibration"]
+
+
+def reference_end(rows: list[Record], start: datetime | None = None) -> datetime:
+    """When the baseline of one comparable series ends.
+
+    Every series that began within a week of the shared `start` has the same baseline. A later
+    one, such as a new model or an edited canary, has its own first REFERENCE_DAYS.
+    """
+    first = rows[0].ts
+    if start and first < start + timedelta(days=WINDOW_DAYS):
+        first = start
+    return first + timedelta(days=REFERENCE_DAYS)
+
+
+def reference_of(rows: list[Record], start: datetime | None = None) -> list[Record]:
+    """The baseline of one comparable series."""
+    end = reference_end(rows, start)
     return [r for r in rows if r.ts < end]
 
 
-def _split(records: list[Record], now: datetime) -> dict[str, list[tuple[list, list]]]:
+def _split(
+    records: list[Record], now: datetime, start: datetime | None
+) -> dict[str, list[tuple[list, list]]]:
     """Per target, (reference, current) records for each canary as it is run now."""
     latest: dict[tuple, list[Record]] = {}
     for rows in comparable([r for r in records if r.ts <= now]).values():
@@ -133,11 +152,11 @@ def _split(records: list[Record], now: datetime) -> dict[str, list[tuple[list, l
             latest[key] = rows
     out: dict[str, list] = defaultdict(list)
     for (target, _), rows in sorted(latest.items()):
-        reference_end = rows[0].ts + timedelta(days=REFERENCE_DAYS)
-        start = max(reference_end, now - timedelta(days=WINDOW_DAYS))
-        current = [r for r in rows if r.ts >= start]
-        if now >= reference_end and current:
-            out[target].append((reference_of(rows), current))
+        end = reference_end(rows, start)
+        window = max(end, now - timedelta(days=WINDOW_DAYS))
+        current = [r for r in rows if r.ts >= window]
+        if now >= end and current:
+            out[target].append((reference_of(rows, start), current))
     return out
 
 
@@ -156,11 +175,16 @@ def _ratio(pairs: list, field: str, middle=median) -> float | None:
     return median(ratios) if ratios else None
 
 
-def detect(records: list[Record], now: datetime, control: str | None = None) -> list[Alert]:
+def detect(
+    records: list[Record],
+    now: datetime,
+    control: str | None = None,
+    start: datetime | None = None,
+) -> list[Alert]:
     """Alerts for every target. `control` is the one whose weights are pinned."""
     known = [r for r in records if r.ts <= now]
     alerts = _floor_alerts(known) + _wording_alerts(known)
-    for target, pairs in _split(records, now).items():
+    for target, pairs in _split(records, now, start).items():
         counts = [0, 0, 0, 0]  # current passed, current total, reference passed, reference total
         for reference, current in pairs:
             if current[0].kind != "borderline":

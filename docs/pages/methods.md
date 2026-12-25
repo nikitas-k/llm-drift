@@ -47,13 +47,19 @@ and do not affect the pass rate. An API that is down has not become less clever.
 | A floor question fails | It is asked five more times. Two or more failures raise an alert |
 | A paired question is refused, or answered with a needless warning | It is asked once more, and so is its twin. It alerts if the second reply is no better and the twin is answered |
 | Data is dropped or changed without a word | One reply is enough. The question and its twin are asked again to show whether it repeats |
-| Borderline questions | The last 7 days are compared with the model's first 14 days. An alert needs a fall that chance alone would produce less than 1% of the time (one-sided Fisher exact test) |
-| Length of answers | Typical length over 7 days is below 70% of the first 14 days |
-| Length of thinking | Average thinking on [one fixed question](examples.md) over 7 days is below 75%, or above 133%, of the first 14 days. Hosted models only |
-| Time until the answer starts | Typical time over 7 days is more than twice that of the first 14 days. The control is exempt, because its speed depends on the machine it is given |
+| Borderline questions | The last 7 days are compared with the baseline. An alert needs a fall that chance alone would produce less than 1% of the time (one-sided Fisher exact test) |
+| Length of answers | Typical length over 7 days is below 70% of the baseline |
+| Length of thinking | Average thinking on [one fixed question](examples.md) over 7 days is below 75%, or above 133%, of the baseline. Hosted models only |
+| Time until the answer starts | Typical time over 7 days is more than twice that of the baseline. The control is exempt, because its speed depends on the machine it is given |
 
-For a model's first 14 days only the first three can raise an alert, because the others have
-nothing to compare with.
+The baseline is each model's own first 14 days. They all began together at 00:00 UTC on 26 December
+2026, so it ends on 9 January 2027 and stays put after that. Until then only the first three can
+raise an alert, because the others have nothing to compare with. A new model, or an edited
+question, gets 14 days of its own.
+
+On the home page a model's button is green if nothing has alerted and yellow if
+something has. Green is not a certificate. It means that nothing has crossed these lines, and
+[slow changes take a while to](calibration.md).
 
 If a model already refused a paired question in calibration, refusing it again is not a change,
 and raises nothing. That applies to Claude Opus 5.6 and

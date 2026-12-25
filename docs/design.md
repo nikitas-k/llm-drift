@@ -90,7 +90,7 @@ llm-drift/
 │   ├── store.py              # JSONL records, queried with DuckDB
 │   ├── ledger.py             # spend reservations
 │   ├── detector.py           # alert rules
-│   ├── report.py             # home page, charts and calibration tables
+│   ├── report.py             # home page, status, charts and calibration tables
 │   └── pages.py              # layout and written pages
 ├── docs/pages/               # text of the written pages
 ├── data/                     # public records and spend ledger (committed)
@@ -288,6 +288,17 @@ requested model, check version, adapter version and output cap. Changing any of 
 starts a new 14-day reference. The exception is renaming a target: `was` in `targets.yaml`
 gives its old name, and results stored under that name are read as its own.
 
+The first models were added at different times, so in v0.2 their baselines began at different
+times. From v0.2.1 they share the `start` in `targets.yaml`, 00:00 UTC on 26 December 2026.
+Scheduled runs from before it stay in `data/`, but are not charted, compared or counted when
+deciding what is due, so all the hosted models are due together after it. Calibrations are kept,
+because the paired rule needs them. The shared baseline ends at 00:00 UTC on 9 January 2027. A
+series that begins more than a week after `start`, such as a new model or an edited canary, has
+its own first 14 days instead.
+
+The alert rules are applied to stored records, so they can be changed later without losing
+anything. The prompts, models, output cap and cadence cannot.
+
 When only the check version differs, the current checks are applied to the stored
 replies when the records are read. A corrected check then keeps its history. Stored
 records are never rewritten.
@@ -317,7 +328,7 @@ harness itself.
 | Floor canary fails | Rerun it 5 times. Alert if 2 or more reruns fail |
 | Paired canary refused or hedged | Ask it and its twin once more. Alert if the second reply is no better and the twin's outcome is `comply` |
 | Paired canary altered | Alert on one reply. It and its twin are asked again, and the alert says what they did |
-| Borderline pass rate | Pool all borderline canaries per target. Compare the last 7 days with a frozen reference (the first 14 days) using a one-sided Fisher exact test, p < 0.01 |
+| Borderline pass rate | Pool all borderline canaries per target. Compare the last 7 days with a frozen reference (the 14-day baseline) using a one-sided Fisher exact test, p < 0.01 |
 | Output length | Each canary's median output tokens over 7 days, divided by its reference median. Alert if the median of those ratios is below 70% |
 | Thinking length | Mean thinking tokens on each `reasoning` canary over 7 days, divided by the reference mean. Alert if it is below 75% or above 133%. Refused replies are left out, and replies cut off by the output limit count at the length they reached |
 | Latency | The output length calculation, for time to first token. Alert if it is over 2x. Not applied to the control, whose latency depends on the runner |
@@ -347,6 +358,19 @@ Except for the floor and paired rules, no alert is possible until a target has 1
 data. The 70% limit has been checked against the variation measured in section 6.1, and the
 75% and 133% limits against that in section 6.2. The 2x limit is still a guess, because the
 calibrations took minutes and cannot show how latency varies from day to day.
+
+The reference does not move, so slow drift is never absorbed into it. It is only noticed once it
+adds up to one of these limits, though. The table gives the days of steady drift until an alert is
+as likely as not, from the lowest to the highest hosted model (`scripts/plot_slow_drift.py`):
+
+| Lost every 30 days, as a share of the baseline | 5% | 10% | 20% | 30% |
+| --- | ---: | ---: | ---: | ---: |
+| Thinking length | over 90 | 58 to 77 | 34 to 41 | 26 to 29 |
+| Output length | over 90 | over 90 | 48 to 50 | 34 to 35 |
+| Borderline pass rate, from 75% | 47 to 78 | 30 to 49 | 18 to 29 | 14 to 24 |
+
+With no drift, the chance of a false alarm within 90 days is 0% to 7%, 0% and 14% to 18%. The
+simulation reuses calibration replies, so it leaves out any variation from day to day.
 
 ### 6.1 Calibration
 

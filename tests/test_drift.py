@@ -18,7 +18,7 @@ from typer.testing import CliRunner
 from llm_drift import checks, cli, ledger, pages, report, runner, store
 from llm_drift.adapters import base
 from llm_drift.checks import evaluate, rescore
-from llm_drift.detector import detect, fisher_lower, verdict, wilson
+from llm_drift.detector import detect, fisher_lower, reference_end, since, verdict, wilson
 from llm_drift.models import MAX_REPLY, Canary, Config, Record, Target, load_config, load_pack
 from llm_drift.schema import schema_errors
 
@@ -534,7 +534,7 @@ def test_a_renamed_target_keeps_its_history(tmp_path, monkeypatch):
     result = CliRunner().invoke(cli.app, ["reserve", "--root", str(tmp_path)])
     entry = ledger.read(tmp_path / "data", result.stdout.strip())
     assert "gpt5" not in entry.targets  # it ran a moment ago, under its old name
-    monitored, _, _ = cli._records(tmp_path, False, None)
+    monitored, *_ = cli._records(tmp_path, False, None, datetime.now(UTC))
     assert [r.target for r in monitored] == ["gpt5"]
 
 
@@ -929,7 +929,7 @@ def test_wording_alerts_on_a_repeated_refusal_or_one_lost_row(first, again, twin
         | {"ts": NOW + timedelta(hours=6)}
     )
     assert detect([*records, later], NOW + timedelta(hours=6)) == []
-    chart = report._outcome_chart(records)
+    chart = report._outcome_chart(records, (NOW - timedelta(days=1), NOW))
     assert f"p {first}, twin {twin or 'no answer'}" in chart
     assert chart.count("<title>") == 1  # neither reruns nor calibrations are marks
 
@@ -939,6 +939,34 @@ def test_detector_flags_pass_rate_and_output_drops():
     assert [a.rule for a in detect(history(current_pass=2), NOW)] == ["pass_rate"]
     assert [a.rule for a in detect(history(6, current_tokens=40), NOW)] == ["output_length"]
     assert detect(history(current_pass=0, days=10), NOW) == []
+
+
+def test_a_shared_start_gives_every_series_the_same_baseline():
+    rows = history(6)
+    start = rows[0].ts - timedelta(days=3)
+    assert reference_end(rows, start) == start + timedelta(days=14)
+    late = rows[0].ts - timedelta(days=7)
+    assert reference_end(rows, late) == reference_end(rows) == rows[0].ts + timedelta(days=14)
+    drop = [r for r in history(2, days=20) if r.ts >= NOW - timedelta(days=16)]
+    assert detect(drop, NOW - timedelta(days=2, hours=12)) == []
+    moved = NOW - timedelta(days=19)
+    assert [a.rule for a in detect(drop, NOW, start=moved)] == ["pass_rate"]
+
+
+def test_runs_before_the_shared_start_are_ignored_but_calibrations_are_kept():
+    haiku, start = CONFIG.targets["haiku"], NOW - timedelta(days=1)
+    before, after = (
+        history(6)[-1].model_copy(update={"target": "haiku", "ts": start + timedelta(hours=h)})
+        for h in (-1, 1)
+    )
+    calibration = before.model_copy(update={"purpose": "calibration"})
+    kept = since([before, calibration, after], start)
+    assert kept == [calibration, after]
+    assert not runner.is_due(haiku, [before], start + timedelta(minutes=20))
+    assert runner.is_due(haiku, since([before], start), start + timedelta(minutes=20))
+    config = CONFIG.model_copy(update={"start": start})
+    assert config.started(start) == start
+    assert config.started(start - timedelta(minutes=1)) is None
 
 
 def thinking_history(change, refused=0):
@@ -1227,6 +1255,22 @@ def test_each_run_is_one_dot_even_on_the_same_day(tmp_path):
     assert f"t {NOW + timedelta(hours=6):%Y-%m-%d %H:%M}: 100%" in chart
 
 
+def test_each_model_has_a_button_that_is_green_only_if_it_answered(tmp_path):
+    well = history(6)
+    odd = [r.model_copy(update={"target": "u"}) for r in history(6, current_tokens=40)]
+    silent = [
+        r.model_copy(
+            update={"target": "v", "status": "error" if r.ts > NOW - timedelta(3) else r.status}
+        )
+        for r in well
+    ]
+    page = report.build(well + odd + silent, tmp_path, now=NOW).read_text()
+    assert '<a class="ok" href="#t"><b>t</b> normal</a>' in page
+    assert '<a class="odd" href="#u"><b>u</b> anomaly</a>' in page
+    assert '<a class="" href="#v"><b>v</b> no recent answers</a>' in page
+    assert page.index('class="status"') < page.index("<svg") < page.index("<table>")
+
+
 def test_chart_lines_average_the_last_seven_days():
     one = history(6, days=1)[0]
     runs = [(0, 0.0), (6, 1.0), (24 * 7, 1.0), (24 * 7 + 6, 1.0)]
@@ -1266,7 +1310,7 @@ def test_the_page_opens_with_the_readme_byline_and_what_this_is(tmp_path):
     byline, first, second = (
         page.index(s) for s in ("By Nikitas Koussis", "<h2>What this is</h2>", "<h2>What this isn")
     )
-    assert byline < first < second
+    assert byline < page.index("Scheduled runs have not started") < first < second
     assert page.count("<li><strong>") == 6 and "**" not in page
     assert 'href="https://github.com/nikitas-k/llm-drift/blob/main/docs/design.md"' in page
     assert "<h2>Run</h2>" not in page and "<h2>Test</h2>" not in page
@@ -1298,6 +1342,8 @@ def test_the_site_has_every_page_and_no_dead_links(tmp_path):
         for link in re.findall(r'(?:href|src)="([^"]+)"', html):
             if link.startswith(pages.SOURCE):
                 assert (ROOT / link.removeprefix(pages.SOURCE)).exists(), link
+            elif link.startswith("#"):
+                assert f'id="{link[1:]}"' in html, link
             elif not link.startswith("https://"):
                 assert (tmp_path / link).exists(), link
     for canary in CANARIES.values():

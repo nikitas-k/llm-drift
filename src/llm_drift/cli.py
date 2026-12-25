@@ -12,7 +12,7 @@ import typer
 from . import ledger, pages, runner, store
 from . import report as report_module
 from .checks import rescore
-from .detector import detect, verdict
+from .detector import detect, since, verdict
 from .models import Canary, load_config, load_pack
 
 
@@ -40,17 +40,22 @@ def _chosen(canaries: list[Canary], ids: list[str]) -> list[Canary]:
     return [c for c in canaries if c.id in ids]
 
 
-def _records(root: Path, local: bool, pack_dir: Path | None) -> tuple[list, list, str]:
-    """Monitored records with the control's, the open-model records, and the control's name."""
+def _records(
+    root: Path, local: bool, pack_dir: Path | None, now: datetime
+) -> tuple[list, list, str, datetime | None]:
+    """Monitored records with the control's, the open-model records, the control's name, and the
+    shared start, which records in local/ do not have."""
     config = load_config(root / "targets.yaml")
     control, renamed = config.control, config.renamed
     canaries, _ = _pack(root, pack_dir)
     if local:
-        return rescore(store.load([root / "local"], renamed), canaries), [], control
+        return rescore(store.load([root / "local"], renamed), canaries), [], control, None
+    start = config.started(now)
     open_records = rescore(store.load([root / "data" / "open"], renamed), canaries)
     monitored = rescore(store.load([root / "data"], renamed), canaries)
     monitored += [r for r in open_records if r.target == control]
-    return monitored, [r for r in open_records if r.target != control], control
+    others = [r for r in open_records if r.target != control]
+    return since(monitored, start), since(others, start), control, start
 
 
 @app.command()
@@ -100,7 +105,9 @@ def reserve(
     """Reserve spend for the paid targets that are due and print the reservation ID."""
     config = load_config(root / "targets.yaml")
     canaries, _ = _pack(root, None)
-    history, now = store.load([root / "data"], config.renamed), datetime.now(UTC)
+    now = datetime.now(UTC)
+    # Leaving out runs from before the shared start makes every target due together after it.
+    history = since(store.load([root / "data"], config.renamed), config.started(now))
     paid = [t for t in config.targets.values() if t.paid and not t.direct]
     if (target or canary) and not repeats:
         raise typer.BadParameter("--target and --canary need --repeats")
@@ -219,8 +226,9 @@ def check(
     as_json: Annotated[bool, typer.Option("--json", help="Print JSON, for scripts")] = False,
 ):
     """Apply the alert rules. Exit code 1 if anything alerts."""
-    records, _, control = _records(root, local, pack_dir)
-    alerts = detect(records, datetime.now(UTC), control)
+    now = datetime.now(UTC)
+    records, _, control, start = _records(root, local, pack_dir, now)
+    alerts = detect(records, now, control, start)
     if as_json:
         # A question that got no answer must not make its model look recently tested.
         times: dict[str, list[datetime]] = {}
@@ -256,7 +264,8 @@ def report(
     pack_dir: PackDir = None,
 ):
     """Build the static site, or print a table of each canary's results."""
-    records, comparison, control = _records(root, local, pack_dir)
+    now = datetime.now(UTC)
+    records, comparison, control, start = _records(root, local, pack_dir, now)
     if format_ is Format.table:
         typer.echo(report_module.table(records + comparison))
         return
@@ -273,7 +282,9 @@ def report(
         destination,
         comparison,
         control,
+        now,
         labels=labels,
+        start=start,
         readme=readme.read_text() if readme.exists() else "",
         pages=pages.available(folder),
     )

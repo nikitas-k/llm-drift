@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
@@ -332,6 +333,7 @@ class Config(Strict):
     targets: dict[str, Target]
     open_models: dict[str, Target] = {}
     control: str
+    start: AwareDatetime | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -368,6 +370,10 @@ class Config(Strict):
     @property
     def ci_cap_usd(self) -> float:
         return self.monthly_cap_usd - self.local_cap_usd
+
+    def started(self, now: datetime) -> datetime | None:
+        """The shared start, once it has passed."""
+        return self.start if self.start and self.start <= now else None
 
 
 Status = Literal["pass", "fail", "truncated", "rate_limited", "timeout", "error"]

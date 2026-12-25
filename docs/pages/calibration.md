@@ -113,7 +113,21 @@ twice a day, and one once a day.
 So the less often I test a model, the worse it has to get, or the longer it has to stay that
 way, before I notice.
 
-The first row is the false alarm rate of the rule for hard questions, for one model. With five
+Those are sudden changes. A model could also get worse a little at a time. The baseline never
+moves, so slow drift cannot hide by becoming the new normal, but nothing alerts until enough of it
+has built up. This is roughly how many days that takes, by which I mean until an alert is as likely
+as not:
+
+| Lost every month | 5% | 10% | 20% | 30% |
+| --- | ---: | ---: | ---: | ---: |
+| Thinking on the fixed question | over 90 | 58 to 77 | 34 to 41 | 26 to 29 |
+| Length of answers | over 90 | over 90 | 48 to 50 | 34 to 35 |
+| Hard questions passed, from 75% | 47 to 78 | 30 to 49 | 18 to 29 | 14 to 24 |
+
+The lines on the home page should show a slow slide well before any alert does.
+
+The first row of the first table is the false alarm rate of the rule for hard questions, for one
+model. With five
 hosted models and the control, expect one about once every two months. The rows on length use the
 spread measured in the hosted models here, and assume that every test varies as much as these
 two did.

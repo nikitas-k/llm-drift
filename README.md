@@ -127,7 +127,8 @@ because cron knows nothing of your keys.
 
 A floor question, a refused harmless task or a missing row of data can raise an alert from the
 first run. The other alerts compare the last week with the model's first 14 days, so for two weeks
-they will have no opinion.
+they will have no opinion. (`start` in `targets.yaml` is for my own schedule, and does not apply to
+results in `local/`.)
 
 My questions concern invented patients and invoices, which may not be your problem. To ask your
 own, write them in [the same format](canaries/enterprise.yaml), using one of my categories

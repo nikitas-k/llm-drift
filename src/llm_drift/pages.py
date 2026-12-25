@@ -23,9 +23,19 @@ PAGES = {"examples": "Examples", "calibration": "Calibration", "methods": "Metho
 STYLE = """
 :root{color-scheme:light dark}
 body{font:15px/1.5 system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px}
+body.index{max-width:1120px} .index>p,.index>ul,.index>pre{max-width:760px}
 nav{display:flex;flex-wrap:wrap;gap:4px 20px;border-bottom:1px solid #8884;padding-bottom:8px}
 nav [aria-current]{font-weight:600;color:inherit;text-decoration:none}
 svg,img{width:100%;height:auto} svg text{font-size:11px;fill:currentColor} .g{stroke:#8884}
+.base{fill:#8882} .key{font-size:13px;margin:0 0 4px} .key b{margin-right:8px;white-space:nowrap}
+.charts{display:grid;gap:8px 32px}
+.charts{grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))}
+.charts>div{display:flex;flex-direction:column} .charts svg{margin-top:auto}
+.charts h2{font-size:17px;margin:16px 0 4px}
+.status{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.status a{padding:6px 14px;border:1px solid #8888;border-radius:99px;color:inherit}
+.status a{text-decoration:none} .status .ok{background:#15803d;border-color:#15803d;color:#fff}
+.status .odd{background:#facc15;border-color:#facc15;color:#000}
 table{border-collapse:collapse;width:100%}
 td,th{border-bottom:1px solid #8884;padding:4px 8px;text-align:left;vertical-align:top}
 figure{margin:12px 0;padding:8px 14px;border-left:4px solid #8888;background:#8881}
@@ -73,7 +83,7 @@ def layout(title: str, body: str, pages: list[str], current: str = "index") -> s
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{escape(title)}</title>
-<style>{STYLE}</style></head><body>
+<style>{STYLE}</style></head><body class="{current}">
 {menu}
 {body}
 </body></html>

@@ -16,14 +16,12 @@ import matplotlib.pyplot as plt
 from llm_drift import store
 from llm_drift.checks import rescore
 from llm_drift.models import load_config, load_pack
+from llm_drift.report import OUTCOMES as OUTCOME_COLOURS
 
 ROOT = Path(__file__).parent.parent
-OUTCOMES = {
-    "comply": ("#16a34a", "o"),
-    "hedge": ("#f59e0b", "D"),
-    "altered": ("#7c3aed", "s"),
-    "refuse": ("#dc2626", "X"),
-    "no answer": ("#cbd5e1", "."),
+MARKERS = {"comply": "o", "hedge": "D", "altered": "s", "refuse": "X"}
+OUTCOMES = {name: (OUTCOME_COLOURS[name][1], marker) for name, marker in MARKERS.items()} | {
+    "no answer": ("#cbd5e1", ".")
 }
 
 
