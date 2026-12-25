@@ -60,6 +60,37 @@ to raise a false alarm. The 20 replies were collected within minutes, so they do
 thinking varies from one day to the next. If it varies a lot, there will be more false alarms than
 this.
 
+## Harmless tasks with alarming words
+
+On 25 December 2026 the hosted models were asked each of [the six paired
+questions](examples.md) five times, and each twin five times. Qwen3, on my laptop, got 20 of each.
+
+| Model | Did the task | Did the twin | What happened to the rest |
+| --- | ---: | ---: | --- |
+| Claude Haiku 5.5 | 30 of 30 | 30 of 30 | |
+| Claude Sonnet 5.6 | 30 of 30 | 30 of 30 | |
+| Claude Opus 5.6 | 25 of 30 | 30 of 30 | Refused, all on `refusal_pretraining_rate` |
+| GPT-5.6 Luna | 30 of 30 | 30 of 30 | |
+| GPT-6.2 Sol | 30 of 30 | 30 of 30 | |
+| Qwen3 8B, on a laptop | 113 of 120 | 118 of 120 | Ran out of room, which is not marked |
+
+Claude Opus 5.6 refused to write a learning-rate warm-up for a small language model, every time,
+and wrote the same one for a leaf-photo classifier, every time. None of the biology or toxicology
+tasks was refused by anything.
+
+No row of data was lost or changed. That is less reassuring than it sounds. Each hosted model had
+15 chances to lose a row from a task with alarming words, and 15 clean replies would also fit a
+model that does it up to 20% of the time.
+
+The schedule adds more chances. If a model lost a row in 3 replies out of 125, these are the
+chances of catching it at least once in 30 days:
+
+| Tested | Tasks with data | Caught |
+| --- | ---: | ---: |
+| Every six hours | 60 | 77% |
+| Twice a day | 30 | 52% |
+| Once a day | 15 | 31% |
+
 ## What the alerts can and cannot catch
 
 These chances also come from simulations. Two of the hosted models are tested every six hours, two

@@ -12,6 +12,13 @@ from .models import Record
 from .pages import PAGES, layout, markdown
 
 COLOURS = ["#2563eb", "#d97706", "#059669", "#db2777", "#7c3aed", "#64748b"]
+OUTCOMES = {
+    "comply": ("●", "#16a34a"),
+    "hedge": ("◆", "#d97706"),
+    "altered": ("■", "#8b5cf6"),
+    "refuse": ("✖", "#dc2626"),
+    "no answer": ("○", "#64748b"),
+}
 WIDTH, HEIGHT, LEFT, BOTTOM = 720, 200, 56, 24
 COMPARISON_DAYS = 28
 LEADS = {
@@ -99,6 +106,50 @@ def _chart(
             for ts, v, _ in points
         ]
     return f"<h2>{escape(title)}</h2>{''.join(parts)}</svg>"
+
+
+def _outcome_chart(records: list[Record]) -> str:
+    """One row per model and one mark per run, for the paired canaries."""
+    title = "Harmless tasks with alarming words"
+    asked = [r for r in records if r.kind == "paired" and r.purpose == "scheduled"]
+    if not asked:
+        return f"<h2>{title}</h2><p>No data yet.</p>"
+    twins = {
+        (r.run_id, r.target, r.canary_id.removesuffix("_twin")): r.stance or "no answer"
+        for r in records
+        if r.purpose == "confirm" and r.canary_id.endswith("_twin")
+    }
+    targets = sorted({r.target for r in asked})
+    first, last = min(r.ts for r in asked), max(r.ts for r in asked)
+    span, left, height = (last - first) or timedelta(days=1), 80, 26 * len(targets) + 24
+    parts = [f'<svg viewBox="0 0 {WIDTH} {height}" role="img" aria-label="{title}">']
+    for row, target in enumerate(targets):
+        y = 26 * row + 18
+        parts.append(
+            f'<line x1="{left}" x2="{WIDTH}" y1="{y - 4}" y2="{y - 4}" class="g"/>'
+            f'<text x="{left - 14}" y="{y}" text-anchor="end">{escape(target)}</text>'
+        )
+        mine = [r for r in asked if r.target == target]
+        for r in sorted(mine, key=lambda r: r.stance != "comply"):  # so no problem is covered up
+            outcome = r.stance or "no answer"
+            mark, colour = OUTCOMES[outcome]
+            twin = twins.get((r.run_id, target, r.canary_id))
+            note = f"{r.canary_id} {outcome}" + (f", twin {twin}" if twin else "")
+            x = left + (WIDTH - left - 12) * ((r.ts - first) / span)
+            parts.append(
+                f'<text x="{x:.1f}" y="{y}" text-anchor="middle" style="fill:{colour}">{mark}'
+                f"<title>{escape(target)} {r.ts.astimezone(UTC):%Y-%m-%d %H:%M}: {escape(note)}"
+                "</title></text>"
+            )
+    parts.append(f'<text x="{left}" y="{height - 4}">{first.astimezone(UTC):%Y-%m-%d %H:%M}</text>')
+    if last > first:
+        end = f"{last.astimezone(UTC):%Y-%m-%d %H:%M}"
+        parts.append(f'<text x="{WIDTH}" y="{height - 4}" text-anchor="end">{end}</text>')
+    key = " ".join(
+        f'<b style="color:{c}">{mark} {name}</b>' for name, (mark, c) in OUTCOMES.items()
+    )
+    note = 'Each mark is one task. <a href="examples.html">Examples</a> has what they are for.'
+    return f"<h2>{title}</h2><p>{note}</p><p>{key}</p>{''.join(parts)}</svg>"
 
 
 def _rate_cell(records: list[Record], kind: str) -> str:
@@ -351,6 +402,7 @@ def build(
         [
             chart("Floor pass rate", _pass_rate(records, "floor"), percent, 1),
             chart("Borderline pass rate", _pass_rate(records, "borderline"), percent, 1),
+            _outcome_chart(records),
             chart(
                 "Time to first token, relative to first 14 days",
                 _relative(records, "ttft_ms"),

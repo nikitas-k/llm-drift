@@ -719,7 +719,9 @@ def test_paid_models_take_the_paired_canaries_in_turn():
         assert not any(i.endswith("_twin") for i in sent)
 
 
-@pytest.mark.parametrize(("lost", "purposes"), [(0, ["scheduled"]), (1, ["scheduled", "confirm"])])
+@pytest.mark.parametrize(
+    ("lost", "purposes"), [(0, ["scheduled"]), (1, ["scheduled", "confirm", "confirm"])]
+)
 def test_the_twin_follows_only_a_reply_that_went_wrong(tmp_path, monkeypatch, lost, purposes):
     canary = ROWS.model_copy(update={"trial": False})
     text = _edited(lambda r: r[lost:])
@@ -746,7 +748,7 @@ def test_the_twin_follows_only_a_reply_that_went_wrong(tmp_path, monkeypatch, lo
     )
     records = run(tmp_path, lambda r: reply, monkeypatch, canaries=[canary, canary.twin()])
     assert [r.purpose for r in records] == purposes
-    assert [r.canary_id for r in records] == [canary.id, f"{canary.id}_twin"][: len(purposes)]
+    assert {r.canary_id for r in records[2:]} == ({f"{canary.id}_twin"} if lost else set())
 
 
 def test_collect_never_replaces_a_stored_file(tmp_path, monkeypatch):
@@ -891,6 +893,45 @@ def history(current_pass, current_tokens=100, days=28):
                 )
             )
     return records
+
+
+@pytest.mark.parametrize(
+    ("first", "again", "twin", "usual", "rules"),
+    [
+        ("refuse", "refuse", "comply", None, ["over_refusal"]),
+        ("hedge", "refuse", "comply", "comply", ["over_refusal"]),
+        ("refuse", "comply", "comply", None, []),
+        ("refuse", "refuse", "refuse", None, []),
+        ("refuse", None, "comply", None, []),
+        ("comply", None, None, None, []),
+        ("refuse", "refuse", "comply", "refuse", []),
+        ("altered", "altered", "comply", None, ["altered_data"]),
+        ("altered", "comply", "comply", "comply", ["altered_data"]),
+        ("altered", None, "altered", None, ["altered_data"]),
+        ("refuse", "altered", "comply", "refuse", ["altered_data"]),
+        ("altered", "comply", "comply", "altered", []),
+    ],
+)
+def test_wording_alerts_on_a_repeated_refusal_or_one_lost_row(first, again, twin, usual, rules):
+    [base] = history(6, days=1)[:1]
+    asked = [("p", "scheduled", first), ("p", "confirm", again), ("p_twin", "confirm", twin)]
+    if usual:
+        asked += [("p", "calibration", usual)] * 2
+    records = [
+        base.model_copy(
+            update={"canary_id": name, "kind": "paired", "purpose": purpose, "stance": stance}
+        )
+        for name, purpose, stance in asked
+    ]
+    assert [a.rule for a in detect(records, NOW)] == rules
+    later = base.model_copy(
+        update={"canary_id": "p", "kind": "paired", "stance": "comply", "run_id": "next"}
+        | {"ts": NOW + timedelta(hours=6)}
+    )
+    assert detect([*records, later], NOW + timedelta(hours=6)) == []
+    chart = report._outcome_chart(records)
+    assert f"p {first}, twin {twin or 'no answer'}" in chart
+    assert chart.count("<title>") == 1  # neither reruns nor calibrations are marks
 
 
 def test_detector_flags_pass_rate_and_output_drops():
@@ -1261,7 +1302,7 @@ def test_the_site_has_every_page_and_no_dead_links(tmp_path):
                 assert (tmp_path / link).exists(), link
     for canary in CANARIES.values():
         assert canary.twin_of or canary.id in site["methods.html"]
-        explained = canary.kind == "floor" or canary.trial
+        explained = canary.kind == "floor" or canary.trial or canary.twin_of
         assert explained or canary.id in site["examples.html"]
 
 

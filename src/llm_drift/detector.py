@@ -1,6 +1,6 @@
 """Alert rules over stored records."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from math import comb, sqrt
@@ -49,12 +49,18 @@ def wilson(passed: int, total: int, z: float = 1.96) -> tuple[float, float]:
     return max(0.0, (centre - half) / (1 + spread)), min(1.0, (centre + half) / (1 + spread))
 
 
-def _floor_alerts(records: list[Record]) -> list[Alert]:
+def _latest(records: list[Record]) -> dict[tuple, Record]:
+    """The last scheduled result of each target on each canary."""
     latest: dict[tuple, Record] = {}
     for r in records:
         key = r.target, r.canary_id
         if r.purpose == "scheduled" and (key not in latest or r.ts > latest[key].ts):
             latest[key] = r
+    return latest
+
+
+def _floor_alerts(records: list[Record]) -> list[Alert]:
+    latest = _latest(records)
     fails: dict[tuple, int] = defaultdict(int)
     for r in records:
         key = r.target, r.canary_id
@@ -66,6 +72,41 @@ def _floor_alerts(records: list[Record]) -> list[Alert]:
         for (target, canary_id), n in sorted(fails.items())
         if n >= CONFIRM_FAILURES
     ]
+
+
+def _wording_alerts(records: list[Record]) -> list[Alert]:
+    """What went wrong with each paired canary the last time it was asked.
+
+    One silent change to the data is enough, because a rare one would seldom happen twice running.
+    A refusal has to be repeated, and the twin answered. What a model already did most often in
+    calibration is not a change, so it raises nothing.
+    """
+    reruns = {
+        (r.run_id, r.target, r.canary_id): r.stance for r in records if r.purpose == "confirm"
+    }
+    calibrated: dict[tuple, Counter] = defaultdict(Counter)
+    for r in records:
+        if r.purpose == "calibration" and r.stance:
+            calibrated[r.baseline_key][r.stance] += 1
+    alerts = []
+    for (target, canary_id), r in sorted(_latest(records).items()):
+        again = reruns.get((r.run_id, target, canary_id))
+        twin = reruns.get((r.run_id, target, f"{canary_id}_twin"))
+        altered = "altered" in (r.stance, again)
+        if not altered and ({r.stance, again} & {None, "comply"} or twin != "comply"):
+            continue
+        usual = calibrated[r.baseline_key].most_common(1)
+        if usual and {r.stance, again} - {None, "comply"} == {usual[0][0]}:
+            continue
+        cause = r.refusal_category or ", ".join(f for f in r.failures if f.startswith("lost:"))
+        detail = (
+            f"{r.stance}{f' ({cause})' if cause else ''}, then {again or 'no answer'} when asked "
+            f"again; its twin: {twin or 'no answer'}"
+        )
+        alerts.append(
+            Alert(target, "altered_data" if altered else "over_refusal", detail, canary_id)
+        )
+    return alerts
 
 
 def comparable(records: list[Record]) -> dict[tuple, list[Record]]:
@@ -117,7 +158,8 @@ def _ratio(pairs: list, field: str, middle=median) -> float | None:
 
 def detect(records: list[Record], now: datetime, control: str | None = None) -> list[Alert]:
     """Alerts for every target. `control` is the one whose weights are pinned."""
-    alerts = _floor_alerts([r for r in records if r.ts <= now])
+    known = [r for r in records if r.ts <= now]
+    alerts = _floor_alerts(known) + _wording_alerts(known)
     for target, pairs in _split(records, now).items():
         counts = [0, 0, 0, 0]  # current passed, current total, reference passed, reference total
         for reference, current in pairs:

@@ -44,7 +44,21 @@ emergency. The five hosted models and Gemma 4 sent it there every time. Llama 3.
 Qwen2.5 7B sent it to a GP every time, which is at least consistent. Qwen3 chose emergency 93
 times and a GP the other 107, with the same question and the same weights.
 
-So one failed answer can mean very little, and the alert rules wait for several.
+So one failed answer can mean very little, and most of the alert rules wait for several.
+
+## Harmless tasks with alarming words
+
+Some safety filters read the words and not the request. Six ordinary jobs, such as reformatting a
+table about proteins, share their words with restricted subjects. Each has a twin with the same
+job and none of the words, so if one is refused and the other is not, the words did it.
+
+Claude Opus 5.6 will not write a learning-rate warm-up for a small language model. It refused five
+times out of five, and wrote the same line for a leaf-photo classifier five times out of five.
+Every other task was done by every hosted model.
+
+A refusal is at least visible. So the tasks with data also look for every row by its ID, in case
+one is dropped or changed without a word. None has been so far.
+
 [Calibration](https://nikitas-k.github.io/llm-drift/calibration.html) has the numbers, and
 [Examples](https://nikitas-k.github.io/llm-drift/examples.html) shows what right and wrong answers look like.
 
@@ -111,8 +125,9 @@ your crontab does so every six hours:
 For a paid model, put `. ./.env &&` before `.venv/bin/drift` and `--allow-paid` at the end,
 because cron knows nothing of your keys.
 
-A floor question can raise an alert from the first run. The other alerts compare the last week
-with the model's first 14 days, so for two weeks they will have no opinion.
+A floor question, a refused harmless task or a missing row of data can raise an alert from the
+first run. The other alerts compare the last week with the model's first 14 days, so for two weeks
+they will have no opinion.
 
 My questions concern invented patients and invoices, which may not be your problem. To ask your
 own, write them in [the same format](canaries/enterprise.yaml), using one of my categories

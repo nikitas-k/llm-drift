@@ -93,7 +93,7 @@ def run_worst_case(
     now: datetime | None = None,
 ) -> float:
     total = 0.0
-    reruns = {"floor": CONFIRM_RUNS, "paired": 1}
+    reruns = {"floor": CONFIRM_RUNS, "paired": 2}
     for target, canary in ((t, c) for t in targets for c in allowed(t, canaries, repeats, now)):
         conversations = repeats or 1 + reruns.get(canary.kind, 0)
         size = len(canary.model_dump_json())
@@ -333,6 +333,7 @@ def run(
                         for _ in range(confirm_runs):
                             once(canary, "confirm")
                     if record.stance not in (None, "comply"):
+                        once(canary, "confirm")
                         once(canary.twin(), "confirm")
             except BudgetExceeded as e:
                 log(f"budget stop at {target.name}: {e}")
