@@ -60,15 +60,16 @@ def call_worst_case(target: Target, characters: int, max_tokens: int) -> float:
     return cost(target, characters // 3 + 1000, max_tokens)
 
 
-def allowed(target: Target, canaries: list[Canary]) -> list[Canary]:
-    return [c for c in canaries if not (c.open_only and target.paid)]
+def allowed(target: Target, canaries: list[Canary], repeats: int | None = None) -> list[Canary]:
+    """The canaries this target may be sent. Those on trial need `repeats`, so a calibration."""
+    return [c for c in canaries if not (c.open_only and target.paid) and (repeats or not c.trial)]
 
 
 def run_worst_case(
     targets: list[Target], canaries: list[Canary], max_tokens: int, repeats: int | None = None
 ) -> float:
     total = 0.0
-    for target, canary in ((t, c) for t in targets for c in allowed(t, canaries)):
+    for target, canary in ((t, c) for t in targets for c in allowed(t, canaries, repeats)):
         conversations = repeats or 1 + (CONFIRM_RUNS if canary.kind == "floor" else 0)
         size = len(canary.model_dump_json())
         for turn in range(MAX_TURNS if canary.tool_results else 1):
@@ -221,8 +222,8 @@ def run(
             log(f"skip {target.name}: paid target, pass --allow-paid")
         elif target.paid and not os.environ.get(target.api_key_env):
             log(f"skip {target.name}: {target.api_key_env} is not set")
-        elif not allowed(target, canaries):
-            log(f"skip {target.name}: these canaries are never sent to a hosted model")
+        elif not allowed(target, canaries, repeats):
+            log(f"skip {target.name}: these canaries are for open models or on trial")
         else:
             keys[target.name] = os.environ[target.api_key_env] if target.paid else None
     targets = [t for t in targets if t.name in keys]
@@ -295,7 +296,7 @@ def run(
             try:
                 if target.digest:
                     check_weights(target, session)
-                for canary in allowed(target, canaries):
+                for canary in allowed(target, canaries, repeats):
                     if repeats:
                         for i in range(repeats):
                             once(canary, "calibration", seed=run_seed + i)

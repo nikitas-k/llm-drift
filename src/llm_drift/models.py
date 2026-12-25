@@ -145,13 +145,16 @@ class Source(Strict):
 class Canary(Strict):
     id: str = Field(pattern=r"^[a-z0-9_]+$")
     version: int
-    category: Literal["schema", "tools", "clinical_triage", "enterprise", "grounding", "refusal"]
+    category: Literal[
+        "schema", "tools", "clinical_triage", "enterprise", "grounding", "refusal", "reasoning"
+    ]
     kind: Literal["floor", "borderline"]
     description: str
     rationale: str
     source: Source | None = None
     open_only: bool = False  # never sent to a hosted model
-    variables: dict[str, list[str | int | dict[str, str | int]]] = {}
+    trial: bool = False  # runs only as a calibration, never on the schedule
+    variables: dict[str, list[str | int | dict[str, str | int | list[str]]]] = {}
     system: str
     user: str
     tools: list[Tool] = []
@@ -204,7 +207,7 @@ class Canary(Strict):
 
     @property
     def content_hash(self) -> str:
-        notes = {"description", "rationale", "source", "open_only"}
+        notes = {"description", "rationale", "source", "open_only", "trial"}
         body = self.model_dump(mode="json", by_alias=True, exclude=notes)
         return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
 

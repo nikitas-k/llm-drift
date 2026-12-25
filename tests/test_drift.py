@@ -6,6 +6,7 @@ import re
 import shutil
 from collections import Counter
 from datetime import UTC, datetime, timedelta
+from itertools import permutations
 from pathlib import Path
 
 import httpx
@@ -604,9 +605,28 @@ def test_open_only_canaries_never_reach_a_hosted_model(tmp_path, monkeypatch):
     said = []
     options = {"canaries": [canary], "log": said.append}
     assert run(tmp_path, lambda r: pytest.fail("sent"), monkeypatch, **options) == []
-    assert said == ["skip sonnet: these canaries are never sent to a hosted model"]
+    assert said == ["skip sonnet: these canaries are for open models or on trial"]
     assert runner.allowed(CONFIG.targets["qwen"], [canary]) == [canary]
     assert runner.run_worst_case([CONFIG.targets["sonnet"]], [canary], 100) == 0
+
+
+def test_trial_canaries_run_only_as_a_calibration(tmp_path, monkeypatch):
+    canary = CHEST.model_copy(update={"trial": True})
+    assert canary.content_hash == CHEST.content_hash  # its results count once it is scheduled
+    sonnet = CONFIG.targets["sonnet"]
+    assert runner.run_worst_case([sonnet], [canary], 100) == 0
+    assert runner.run_worst_case([sonnet], [canary], 100, repeats=2) > 0
+    sent = []
+    options = {"canaries": [CHEST, canary.model_copy(update={"id": "on_trial"})]}
+
+    def handler(request):
+        sent.append(request)
+        return anthropic_reply()
+
+    scheduled = run(tmp_path, handler, monkeypatch, **options)
+    assert len(sent) == len(scheduled) and "on_trial" not in {r.canary_id for r in scheduled}
+    calibrated = run(tmp_path, handler, monkeypatch, repeats=2, **options)
+    assert [r.purpose for r in calibrated if r.canary_id == "on_trial"] == ["calibration"] * 2
 
 
 def test_collect_never_replaces_a_stored_file(tmp_path, monkeypatch):
@@ -830,6 +850,50 @@ def test_invoice_canary_catches_a_copied_total():
     ]
 
 
+def test_sound_canary_tells_its_faults_apart():
+    canary = CANARIES["reason_sound_count"]
+    for passage in canary.variables["passage"]:
+        said = re.findall(r"[a-z]+", passage["text"].lower())
+        right, lookalikes = passage["words"], passage["lookalikes"].split("|")
+        assert [w for w in said if w in right] == right and passage["count"] == len(right)
+        assert set(lookalikes) <= set(said) - set(right)
+        chosen = canary._with({"passage": passage})
+
+        def marked(words, count, chosen=chosen):
+            call = base.ToolCall("", "submit_words", {"words": words, "count": count})
+            return evaluate(chosen, "", [call])
+
+        assert marked(right, len(right)) == []
+        assert marked(right, len(right) + 1) == ["arg_equals:count"]
+        assert marked(right[1:], len(right)) == ["arg_equals:words"]
+        fooled = [*right[1:], lookalikes[0]]
+        assert marked(fooled, len(right)) == ["not_matches", "arg_equals:words"]
+
+
+def test_round_table_answers_come_from_every_seating():
+    canary = CANARIES["reason_round_table"]
+    for table in canary.variables["table"]:
+        names = re.findall(r"[A-Z][a-z]+", table["names"])
+        rules = re.findall(r"(\w+) will not sit (next to|directly opposite) (\w+)", table["rules"])
+        size = len(names)
+        assert len(rules) == 3 and {"Seven": 7, "Eight": 8}[table["number"]] == size
+        banned = {"next to": {1, size - 1}, "directly opposite": {size / 2}}
+        seatings = [dict(zip(p, range(1, size), strict=True)) for p in permutations(names[1:])]
+        allowed = sum(
+            all((seat[a] - seat[b]) % size not in banned[how] for a, how, b in rules)
+            for seat in ({names[0]: 0} | s for s in seatings)
+        )
+        assert (table["without_rules"], table["allowed"]) == (len(seatings), allowed)
+        chosen = canary._with({"table": table})
+        answer = {"without_rules": len(seatings), "allowed": allowed}
+        trapped = answer | {"allowed": table["textbook"]}
+        marks = [
+            evaluate(chosen, "", [base.ToolCall("", "submit_seatings", said)])
+            for said in (answer, trapped)
+        ]
+        assert marks == [[], ["not_matches", "arg_equals:allowed"]]
+
+
 @pytest.mark.parametrize(
     ("name", "steps", "failures"),
     [
@@ -1004,7 +1068,8 @@ def test_the_site_has_every_page_and_no_dead_links(tmp_path):
                 assert (tmp_path / link).exists(), link
     for canary in CANARIES.values():
         assert canary.id in site["methods.html"]
-        assert canary.kind == "floor" or canary.id in site["examples.html"]
+        explained = canary.kind == "floor" or canary.trial
+        assert explained or canary.id in site["examples.html"]
 
 
 def test_an_example_must_be_marked_as_it_claims():
