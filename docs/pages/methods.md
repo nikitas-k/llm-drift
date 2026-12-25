@@ -65,7 +65,7 @@ appears anywhere in the tests.
 ## What it costs
 
 Spending is capped at US$10 a month. Going by the first scheduled runs it should come to about
-US$4.80 every 30 days, half of it Claude Opus 5.6. The open models run on GitHub's free
+US$4.60 every 30 days, half of it Claude Opus 5.6. The open models run on GitHub's free
 machines.
 
 ## About

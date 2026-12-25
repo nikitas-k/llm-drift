@@ -367,11 +367,11 @@ $0.80, so a $9.20 top-up costs $10. That $9.20 is split into $8.20 for scheduled
 $1 for manual runs, because a scheduled run cannot see spend on a local machine. The
 schedule fits its share if replies average under about 300 tokens.
 
-The first two scheduled runs, on 24 December 2026, averaged 258 output tokens per canary for
-Haiku, 186 for Sonnet and 114 for GPT-5.6. If Opus writes as much as Sonnet, and GPT-6.2 as
-much as GPT-5.6, the schedule costs about $4.80 per 30 days, of which Opus is $2.39. Reruns
-after a floor failure are extra. If the share runs out, scheduled runs stop until the next
-month.
+The first three scheduled runs, on 24 December 2026, averaged 263 output tokens per canary for
+Haiku, 186 for Sonnet, 184 for Opus, 118 for GPT-5.6 and 75 for GPT-6.2. Sonnet was in
+the first two, and Opus and GPT-6.2 only in the third. At those lengths the schedule costs
+about $4.63 per 30 days, of which Opus is $2.38. Reruns after a floor failure are extra. If the
+share runs out, scheduled runs stop until the next month.
 
 These controls enforce the cap:
 
