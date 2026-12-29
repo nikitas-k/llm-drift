@@ -36,6 +36,7 @@ QUIET = timedelta(days=2)  # after this long without an answer, a model is not c
 LEADS = {
     "examples": "a right answer, a wrong one, and what the harder questions are for",
     "calibration": "how often each model disagrees with itself",
+    "interim": "four days into the baseline: reasoning overhead, open models and runner noise",
     "methods": "how it runs, when it raises an alert, and who to blame",
 }
 

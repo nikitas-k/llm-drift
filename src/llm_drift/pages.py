@@ -6,6 +6,7 @@ output, so examples and results come from the canaries and the stored records.
 
 import json
 import re
+import shutil
 from collections.abc import Callable
 from html import escape
 from pathlib import Path
@@ -19,7 +20,12 @@ from .models import Canary, Record
 
 SOURCE = "https://github.com/nikitas-k/llm-drift/blob/main/"
 FOLDER = "docs/pages/"
-PAGES = {"examples": "Examples", "calibration": "Calibration", "methods": "Methods and about"}
+PAGES = {
+    "examples": "Examples",
+    "calibration": "Calibration",
+    "interim": "Interim report",
+    "methods": "Methods and about",
+}
 STYLE = """
 :root{color-scheme:light dark}
 body{font:15px/1.5 system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px}
@@ -211,6 +217,8 @@ def canary_table(canaries: list[Canary]) -> str:
 
 def build_pages(folder: Path, out: Path, blocks: dict[str, Block]) -> None:
     names = available(folder)
+    for asset in folder.glob("*.png"):
+        shutil.copy2(asset, out / asset.name)
     for name in names:
         body = markdown((folder / f"{name}.md").read_text(), f"{FOLDER}{name}.md", blocks)
         body += """<footer><p>A personal project by Nikitas Koussis, unaffiliated with any
